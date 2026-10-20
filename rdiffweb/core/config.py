@@ -188,7 +188,7 @@ def get_parser():
             define the location using a file path or a URI.
             e.g.: /srv/rdiffweb/file.db or sqlite:///srv/rdiffweb/file.db`.
             To use PostgreSQL server you must provide
-            a URI similar to postgresql://user:pass@10.255.1.34/dbname and you
+            a URI similar to postgresql+psycopg2://user:pass@10.255.1.34/dbname and you
             must install required dependencies.
             By default, Rdiffweb uses a SQLite embedded database located at
             /etc/rdiffweb/rdw.db.""",

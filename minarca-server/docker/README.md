@@ -126,7 +126,7 @@ services:
     restart: always
     privileged: true
     environment:
-      MINARCA_DATABASE_URI: postgresql://minarca:changeme@db/minarca
+      MINARCA_DATABASE_URI: postgresql+psycopg2://minarca:changeme@db/minarca
       MINARCA_BRAND_HEADER_NAME: Test Backup Server
       # Define the URL to be used by users to connect to this container port 8080 running the webserver.
       #MINARCA_EXTERNAL_URL: https://minarca.mycompagny.com

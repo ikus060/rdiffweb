@@ -113,7 +113,7 @@ postgresql-12:
     TOXENV: *stable_debian
     PYTEST_SPLITS: $CI_NODE_TOTAL
     PYTEST_GROUP: $CI_NODE_INDEX
-    RDIFFWEB_TEST_DATABASE_URI: "postgresql://admin@postgres/test"
+    RDIFFWEB_TEST_DATABASE_URI: "postgresql+psycopg2://admin@postgres/test"
     POSTGRES_DB: test
     POSTGRES_USER: admin
     POSTGRES_PASSWORD: ""
