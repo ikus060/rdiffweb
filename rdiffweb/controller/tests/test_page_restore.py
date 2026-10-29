@@ -59,6 +59,45 @@ class RestoreTest(rdiffweb.test.WebCase):
             self.assertInBody(f'<meta http-equiv="refresh" content="0;url={raw_url.replace("&", "&amp;")}" />')
             self.getPage(raw_url)
 
+    def test_in_progress_repo(self):
+        # Given a Broken repo.
+        user = UserObject.get_user(self.USERNAME)
+        self.assertEqual(['broker-repo', 'testcases'], [r.name for r in user.repo_objs])
+        self.assertEqual('in_progress', user.repo_objs[0].status[0])
+        # When trying to restore.
+        self.getPage(f"/restore/{self.USERNAME}/broker-repo/?date=1415221507")
+        # Then page return 400 error.
+        self.assertStatus(400)
+        self.assertInBody('Download is not possible in the current state of your repository')
+
+    def test_inactive_repo(self):
+        # Given an inactive repo.
+        user = UserObject.get_user(self.USERNAME)
+        self.assertEqual(['broker-repo', 'testcases'], [r.name for r in user.repo_objs])
+        repo = user.repo_objs[1]
+        repo.inactivity = 1
+        repo.commit()
+        self.assertEqual('inactive', user.repo_objs[1].status[0])
+        # When trying to restore.
+        self.getPage(f"/restore/{self.USERNAME}/testcases/?date=1415221507")
+        # Then page return success.
+        self.assertStatus(200)
+        self.assertNotInBody('Download is not possible in the current state of your repository')
+
+    def test_overdue_repo(self):
+        # Given an overdue repo.
+        user = UserObject.get_user(self.USERNAME)
+        self.assertEqual(['broker-repo', 'testcases'], [r.name for r in user.repo_objs])
+        repo = user.repo_objs[1]
+        repo.maxage = 1
+        repo.commit()
+        self.assertEqual('overdue', user.repo_objs[1].status[0])
+        # When trying to restore.
+        self.getPage(f"/restore/{self.USERNAME}/testcases/?date=1415221507")
+        # Then page return success.
+        self.assertStatus(200)
+        self.assertNotInBody('Download is not possible in the current state of your repository')
+
     def test_broken_encoding(self):
         self._restore(
             self.USERNAME,
