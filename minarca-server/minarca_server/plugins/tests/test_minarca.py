@@ -194,7 +194,7 @@ class MinarcaAdminLogView(minarca_server.tests.AbstractMinarcaTest):
             )
         with open(os.path.join(cls.base_dir, 'shell.log'), 'w') as f:
             f.write(
-                '[2023-02-15 13:36:34,494][INFO   ][192.222.177.77][mike][MainThread][minarca_server.shell] running command [/usr/bin/rdiff-backup-2.0 --server] in jail [/backups/mike]\n'
+                '[2023-02-15 13:36:34,494][INFO   ][192.222.177.77][mike][MainThread][minarca_server.shell] running command [/usr/bin/rdiff-backup-2.2 --server] in jail [/backups/mike]\n'
             )
 
     def test_admin_logs(self):
@@ -208,13 +208,13 @@ class MinarcaAdminLogView(minarca_server.tests.AbstractMinarcaTest):
         # Then page return without error
         self.assertStatus(200)
         # Then page contains our log data
-        self.assertInBody('running command [/usr/bin/rdiff-backup-2.0 --server] in jail [/backups/mike]')
+        self.assertInBody('running command [/usr/bin/rdiff-backup-2.2 --server] in jail [/backups/mike]')
         # Then downloading the glof file
         self.getPage('/admin/logs/raw?name=minarca_shell')
         # Then page return without error
         self.assertStatus(200)
         # Then file get downloaded.
-        self.assertInBody('running command [/usr/bin/rdiff-backup-2.0 --server] in jail [/backups/mike]')
+        self.assertInBody('running command [/usr/bin/rdiff-backup-2.2 --server] in jail [/backups/mike]')
 
 
 class MinarcaPluginTestWithQuotaAPI(minarca_server.tests.AbstractMinarcaTest):

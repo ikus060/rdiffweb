@@ -145,7 +145,7 @@ def main(args=None):
             rdiff_backup = _find_rdiff_backup(DEFAULT_RDIFF_BACKUP_VERSION)
             cmd = [rdiff_backup, '--server']
         elif 'minarca/' in ssh_original_command and 'rdiff-backup/2.0' in ssh_original_command:
-            rdiff_backup = _find_rdiff_backup('2.0')
+            rdiff_backup = _find_rdiff_backup('2.2')
             cmd = [rdiff_backup, '--server']
         elif 'minarca/' in ssh_original_command and 'rdiff-backup/2.2' in ssh_original_command:
             rdiff_backup = _find_rdiff_backup('2.2')

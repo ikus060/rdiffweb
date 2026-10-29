@@ -74,7 +74,7 @@ class Test(unittest.TestCase):
     @parameterized.expand(
         [
             ("rdiff-backup --server", "2.0", "--server"),
-            ("minarca/4.4.0 rdiff-backup/2.0.5 (Linux 5.11.8-051108-generic amd64)", "2.0", "--server"),
+            ("minarca/4.4.0 rdiff-backup/2.0.5 (Linux 5.11.8-051108-generic amd64)", "2.2", "--server"),
             ("minarca/5.0.0 rdiff-backup/2.2.4 (Linux 5.11.8-051108-generic amd64)", "2.2", "server"),
         ]
     )
