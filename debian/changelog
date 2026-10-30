@@ -1,3 +1,11 @@
+rdiffweb (7.2.1-1) unstable; urgency=medium
+
+  * docs: change PostgreSQL URI scheme to postgresql+psycopg2
+  * minarca-shell: fix to use of rdiff-backup-2.2 for v2.0.5
+  * restore: fix download blocked for overdue and inactive repos #395
+
+ -- Patrik Dufresne <patrik@ikus-soft.com>  Fri, 30 Oct 2026 15:46:30 -0400
+
 rdiffweb (7.2.0-1) unstable; urgency=medium
 
   * shell: change use rdiff-backup 'server' subcommand for v2.2

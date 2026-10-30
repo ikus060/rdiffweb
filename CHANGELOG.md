@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [7.2.1](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.1) - 2026-10-30
+
+<small>[Compare with 7.2.0](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.0...7.2.1)</small>
+
+### Fixed
+
+- restore: fix download blocked for overdue and inactive repos #395 ([3347640](https://gitlab.com/ikus-soft/rdiffweb/commit/3347640768d2b8966fb88a74dc049f0db4b673a8) by Patrik Dufresne).
+- minarca-shell: fix to use of rdiff-backup-2.2 for v2.0.5 ([c1b7312](https://gitlab.com/ikus-soft/rdiffweb/commit/c1b731247e3155972fca732b7c39a61dd94265a5) by Patrik Dufresne).
+
+### Changed
+
+- docs: change PostgreSQL URI scheme to postgresql+psycopg2 ([421bf4a](https://gitlab.com/ikus-soft/rdiffweb/commit/421bf4a6fca4be51662c4aa004f07d7c4640cabc) by Patrik Dufresne).
+
 ## [7.2.0](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.0) - 2026-10-13
 
 <small>[Compare with 7.1.1](https://gitlab.com/ikus-soft/rdiffweb/compare/7.1.1...7.2.0)</small>
