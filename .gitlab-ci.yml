@@ -110,6 +110,7 @@ postgresql-12:
     - postgres:16
   parallel: 3
   variables:
+    TZ: America/Toronto
     TOXENV: *stable_debian
     PYTEST_SPLITS: $CI_NODE_TOTAL
     PYTEST_GROUP: $CI_NODE_INDEX

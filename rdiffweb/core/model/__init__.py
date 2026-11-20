@@ -26,6 +26,14 @@ from ._token import Token  # noqa
 from ._user import UserObject, user_username_index  # noqa
 
 
+@event.listens_for(Engine, "do_connect")
+def inject_timezone(dialect, conn_rec, cargs, cparams):
+    if 'postgresql' == dialect.name:
+        # For Postgresql we need to define the timezone as UTC.
+        existing = cparams.get("options", "")
+        cparams["options"] = f"{existing} -c timezone=UTC".strip()
+
+
 @event.listens_for(Engine, 'connect')
 def _on_sqlite_connect(connection, connection_record):
     if 'sqlite3' in str(connection.__class__):
