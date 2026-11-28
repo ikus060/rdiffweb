@@ -16,8 +16,8 @@ RUN set -x && \
     apt update  && \
     apt install -y --no-install-recommends ca-certificates curl gpg && \
     curl -L https://www.ikus-soft.com/archive/rdiffweb/public.key | gpg --dearmor > /usr/share/keyrings/rdiffweb-keyring.gpg  && \
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/rdiffweb-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-release-trixie/ trixie main" > /etc/apt/sources.list.d/rdiffweb.list && \
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/rdiffweb-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-dev-trixie/ trixie-dev main" >> /etc/apt/sources.list.d/rdiffweb.list && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/rdiffweb-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-release/ trixie main" > /etc/apt/sources.list.d/rdiffweb.list && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/rdiffweb-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-dev/ trixie main" >> /etc/apt/sources.list.d/rdiffweb.list && \
     echo 'Package: *' > /etc/apt/preferences.d/rdiffweb && \
     echo 'Pin: origin "nexus.ikus-soft.com"' >> /etc/apt/preferences.d/rdiffweb && \
     echo 'Pin: release a=/dev/' >> /etc/apt/preferences.d/rdiffweb && \

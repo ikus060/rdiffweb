@@ -1,28 +1,20 @@
-image: python:3.13-trixie
-
+image: python:3.13
 variables:
   MINARCA_DEV_REMOTE_URL: https://minarca-dev.ikus-soft.com
   MINARCA_DEV_USERNAME: admin
   MINARCA_DEV_PASSWORD: admin123
-
-stages:
-  - test
-  - package
-  - doc
-  - test-package
-  - sonar
-  - publish
-  - upload
-  - deploy
-  - e2e-test
+  # Distribution used to build the packages (oldest supported)
+  BUILD_DIST: trixie
+  ALL_DIST: trixie,forky,resolute,stonking,sid
 
 .dist_matrix: &dist_matrix
-  - DIST: [trixie, forky]
+  - DIST: [trixie, forky, sid]
   # Disable selenium test in ubuntu - because snap chronium is not working in docker
   - DIST: [resolute, stonking]
-    RDIFFWEB_SELENIUM_TEST: 0
+    SELENIUM_TEST: 0
 
-.stable_debian: &stable_debian trixie
+.apt-extra-source: &apt-extra-source
+  - ':'
 
 check-new-series:
   stage: .pre
@@ -38,52 +30,68 @@ check-new-series:
     - echo "Latest Debian supported:$LATEST_DEBIAN"
     - grep -qE "DIST:.*$LATEST_DEBIAN" .gitlab-ci.yml
 
-.apt-minarca-source: &apt-minarca-source
-  - wget -O /etc/apt/keyrings/minarca-keyring.asc https://www.ikus-soft.com/archive/minarca/public.key
-  - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/minarca-keyring.asc] https://nexus.ikus-soft.com/repository/apt-dev-$DIST/ $DIST-dev main" > /etc/apt/sources.list.d/minarca.list
-  - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/minarca-keyring.asc] https://nexus.ikus-soft.com/repository/apt-release-$DIST/ $DIST main" >> /etc/apt/sources.list.d/minarca.list
-  - apt update
+stages:
+  - test
+  - package
+  - doc
+  - test-package
+  - sonar
+  - upload
+  - deploy
+  - e2e-test
+
+.apt-extra-source: &apt-extra-source
+  - wget -O /etc/apt/keyrings/ikus-soft.asc https://www.ikus-soft.com/archive/public.key
+  - echo "deb [signed-by=/etc/apt/keyrings/ikus-soft.asc] https://nexus.ikus-soft.com/repository/apt-dev/ $DIST main" > /etc/apt/sources.list.d/ikus.list
+  - echo "deb [signed-by=/etc/apt/keyrings/ikus-soft.asc] https://nexus.ikus-soft.com/repository/apt-release/ $DIST main" >> /etc/apt/sources.list.d/ikus.list
+
+check-new-series:
+  stage: .pre
+  allow_failure: true
+  image: buildpack-deps:stable
+  script:
+    # Check if the latest version is configure in this CICD pipeline
+    - apt -yU install distro-info
+    - LATEST_UBUNTU=$(ubuntu-distro-info --supported | tail -n 1)
+    - LATEST_DEBIAN=$(debian-distro-info --supported | grep -vE '(sid|experimental)' | tail -n 1)
+    - echo "Latest Ubuntu supported:$LATEST_UBUNTU"
+    - grep -qE "DIST:.*$LATEST_UBUNTU" .gitlab-ci.yml
+    - echo "Latest Debian supported:$LATEST_DEBIAN"
+    - grep -qE "DIST:.*$LATEST_DEBIAN" .gitlab-ci.yml
 
 #
 # Test Stage
 #
 .tox: &tox
-  stage: test
+  image: python:3.13-$BUILD_DIST
   variables:
-    TOXENV: $CI_JOB_NAME
-  before_script:
-    - apt-get -yq update
-    - apt-get install -yq rdiff-backup
+    DIST: $BUILD_DIST
   script:
     - pip install tox
-    - export TOXENV=${TOXENV:-$CI_JOB_NAME}
-    - echo TOXENV=$TOXENV
-    - ulimit -n 4096
-    - tox
-  artifacts:
-    paths:
-      - coverage-*.xml
-      - xunit-*.xml
-    expire_in: 1 day
+    - tox -e ${TOXENV:-$CI_JOB_NAME}
+  stage: test
 
 lint:
   <<: *tox
 
-py3:
+test:
   <<: *tox
   parallel: 3
   variables:
-    TOXENV: "py3"
+    DIST: $BUILD_DIST
+    TOXENV: "test"
     PYTEST_SPLITS: $CI_NODE_TOTAL
     PYTEST_GROUP: $CI_NODE_INDEX
-
-minarca:
-  <<: *tox
+  before_script:
+    - *apt-extra-source
+    - apt-get -yq update
+    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap fuse3
 
 selenium:
   <<: *tox
   parallel: 3
   variables:
+    DIST: $BUILD_DIST
     TOXENV: "selenium"
     PYTEST_SPLITS: $CI_NODE_TOTAL
     PYTEST_GROUP: $CI_NODE_INDEX
@@ -92,17 +100,11 @@ selenium:
     - apt -y --no-install-recommends install xvfb xauth chromium-driver rdiff-backup
   artifacts:
     paths:
-      - coverage.xml
-      - xunit.xml
+      - coverage-*.xml
+      - xunit-*.xml
 
-wrap-and-sort:
-  stage: test
-  image: buildpack-deps:stable
-  script:
-  - apt update
-  - apt -y --no-install-recommends install devscripts python3-debian
-  - CHANGES=$(wrap-and-sort -astN)
-  - if [[ ! -z "$CHANGES" ]]; then echo "$CHANGES"; exit 1; fi
+minarca:
+  <<: *tox
 
 postgresql-12:
   <<: *tox
@@ -111,7 +113,8 @@ postgresql-12:
   parallel: 3
   variables:
     TZ: America/Toronto
-    TOXENV: *stable_debian
+    DIST: $BUILD_DIST
+    TOXENV: $BUILD_DIST
     PYTEST_SPLITS: $CI_NODE_TOTAL
     PYTEST_GROUP: $CI_NODE_INDEX
     RDIFFWEB_TEST_DATABASE_URI: "postgresql+psycopg2://admin@postgres/test"
@@ -119,6 +122,14 @@ postgresql-12:
     POSTGRES_USER: admin
     POSTGRES_PASSWORD: ""
     POSTGRES_HOST_AUTH_METHOD: trust
+  before_script:
+    - *apt-extra-source
+    - apt-get -yq update
+    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap fuse3
+  artifacts:
+    paths:
+      - coverage-*.xml
+      - xunit-*.xml
 
 doc:
   <<: *tox
@@ -129,6 +140,32 @@ doc:
     paths:
       - .tox/doc/tmp/html
     expire_in: 1 day
+
+wrap-and-sort:
+  stage: test
+  image: buildpack-deps:stable
+  script:
+  - apt update
+  - apt -y --no-install-recommends install devscripts python3-debian
+  - CHANGES=$(wrap-and-sort -astN)
+  - if [[ ! -z "$CHANGES" ]]; then echo "$CHANGES"; exit 1; fi
+
+sonar:
+  allow_failure: true
+  image: sonarsource/sonar-scanner-cli
+  needs:
+    - test
+    - selenium
+    - postgresql-12
+    - minarca
+  only:
+    variables:
+      - $SONAR_TOKEN
+  script:
+    - sonar-scanner -X -Dsonar.python.coverage.reportPaths=coverage*.xml -Dsonar.python.xunit.reportPaths=xunit*.xml -Dsonar.host.url=$SONAR_URL -Dsonar.login=$SONAR_TOKEN -Dsonar.projectKey=$CI_PROJECT_NAME -Dsonar.projectVersion=$(git describe) -Dsonar.qualitygate.wait=true
+  stage: test
+  variables:
+    SONAR_PROJECT_BASE_DIR: "${CI_PROJECT_DIR}"
 
 package:py3:
   stage: package
@@ -143,24 +180,35 @@ package:py3:
       - dist/*.tar.gz
     expire_in: 1 day
 
-package:rdiffweb:dsc:
+package:dsc:
   stage: package
   needs: []
-  image: buildpack-deps:unstable
+  image: buildpack-deps:$BUILD_DIST
   variables:
-    GIT_DEPTH: 50  # GitLab runner will fetch last 50 commits
+    DIST: $BUILD_DIST
+    # GitLab runner will fetch last 50 commits
+    GIT_DEPTH: 50
+  before_script:
+    *apt-extra-source
   script: 
     - rm -f ../*.debian.tar.xz ../*.orig.tar.xz ../*.dsc
     # Install build dependencies
-    - apt -U -y --no-install-recommends install tox
+    - apt update
     - apt build-dep -y --no-install-recommends -P nocheck,nodoc .
-    # Update changelog with unrelease changes (if required)
-    - git config user.email "$GITLAB_USER_EMAIL"
-    - git config user.name "$GITLAB_USER_NAME"
-    - (tox -e changelog -- --bump "$(setuptools-scm)" && git commit -m "automatic build" CHANGELOG.md debian/changelog) || true
+    # Update debian/changelog for intermediate build.
+    - |
+      if [[ "$(dpkg-parsechangelog -S Version)" != "$(python3 -m setuptools_scm)"-* ]]; then
+        VERSION="$(python3 -m setuptools_scm)-1"
+        {
+          printf '%s (%s) %s; urgency=medium\n\n' "$(dpkg-parsechangelog -S Source)" "$VERSION" "$DIST"
+          printf '  * Automatic build from CI (%s)\n\n' "$CI_COMMIT_SHORT_SHA"
+          printf ' -- %s <%s>  %s\n\n' "$GITLAB_USER_NAME" "$GITLAB_USER_EMAIL" "$(date -R)"
+          cat debian/changelog
+        } > debian/changelog.new && mv debian/changelog.new debian/changelog
+      fi
     # Create original tarball ".orig.tar.xz"
     - debian/rules gentarball
-    # Build debian source package ".dsc"
+    # Build debian source package ".dsc".
     - dpkg-buildpackage -S --no-check-builddeps
     - mkdir -p ./dist/
     - mv ../*.debian.tar.xz ../*.orig.tar.xz ../*.dsc ./dist/
@@ -168,31 +216,37 @@ package:rdiffweb:dsc:
     paths:
       - ./dist/*
 
-package:rdiffweb:deb:
+package:deb:
   stage: package
   needs: 
-    - package:rdiffweb:dsc
-  image: buildpack-deps:$DIST
+    - package:dsc
+  image: buildpack-deps:$BUILD_DIST
   variables:
-     GIT_STRATEGY: none  # GitLab runner will NOT clone/fetch repo
+    GIT_STRATEGY: none  # GitLab runner will NOT clone/fetch repo
   parallel:
     matrix: *dist_matrix
   before_script:
-    - *apt-minarca-source
-  script: 
-    - rm -f *.deb
+    *apt-extra-source
+  script: |
+    set -x
+    set -e
+    rm -f *.deb
     # Install build dependencies
-    - apt update
-    - apt -y --no-install-recommends install lintian
-    - dpkg-source -x ./dist/*.dsc builddir/
-    - pushd builddir/
-    - apt build-dep -y --no-install-recommends .
-    # Build debian binary package ".deb"
-    - dpkg-buildpackage -b
-    - popd
-    - lintian --info --display-info --pedantic *.deb ./dist/*.dsc
-    - mkdir -p ./dist/$DIST
-    - mv *.deb ./dist/$DIST/
+    apt update
+    apt -y --no-install-recommends install lintian
+    ls -1 ./dist/*.dsc | while read -r FILE
+    do
+      rm -rf builddir
+      dpkg-source -x ${FILE} builddir/
+      pushd builddir/
+      apt build-dep -y --no-install-recommends .
+      # Build debian binary package ".deb"
+      dpkg-buildpackage -b
+      popd
+      lintian --info --display-info --pedantic *.deb ${FILE}
+      mkdir -p ./dist/${DIST}
+      mv *.deb ./dist/${DIST}/
+    done
   artifacts:
     paths:
       - ./dist/*
@@ -210,60 +264,39 @@ package:minarca-server:deb:
     - "./dist/*_amd64.deb"
     expire_in: 1 day
 
-.test-package: &test-package
+test-package:deb:
   stage: test-package
-  before_script:
-    - *apt-minarca-source
+  image: buildpack-deps:$DIST
+  needs:
+    - package:dsc
+    - package:deb
   parallel:
     matrix: *dist_matrix
-
-test-package:rdiffweb:
-  <<: *test-package
-  needs:
-    - package:rdiffweb:deb
+  before_script:
+    *apt-extra-source
   script:
-    - apt install -y ./dist/$DIST/rdiffweb*.deb
-    - rdiffweb --version
-    - (/usr/bin/rdiffweb &)
-    - timeout 60 bash -c 'until curl --silent http://localhost:8080; do sleep 1; done'
+    - apt update
+    - apt -y --no-install-recommends install ./dist/$BUILD_DIST/*.deb
+    - apt -y --no-install-recommends install autopkgtest
+    - autopkgtest ./dist/$BUILD_DIST/*.deb ./dist/*.dsc -- null
 
 test-package:minarca-server:
-  <<: *test-package
+  stage: test-package
+  before_script:
+    *apt-extra-source
+  parallel:
+    matrix: *dist_matrix
   needs:
     - package:minarca-server:deb
   script:
+    - apt update
     - apt install -y ./dist/minarca-server_*_amd64.deb
     - /opt/minarca-server/minarca-server --version
     - (/opt/minarca-server/minarca-server --logfile= &)
     - timeout 60 bash -c 'until curl --silent http://localhost:8080; do sleep 1; done'
 
-publish:sonar:
-  stage: sonar
-  allow_failure: true
-  needs: [py3, minarca]
-  image: sonarsource/sonar-scanner-cli
-  only:
-    variables:
-      - $SONAR_URL
-      - $SONAR_TOKEN
-  variables:
-    SONAR_PROJECT_BASE_DIR: "${CI_PROJECT_DIR}"
-    SONAR_KEY: "$CI_PROJECT_NAME${CI_COMMIT_TAG:+-dev}"
-    # Disable git shallow clone
-    GIT_STRATEGY: clone
-    GIT_DEPTH: 0
-  script:
-    - sonar-scanner -X
-      -Dsonar.python.coverage.reportPaths=coverage-*.xml
-      -Dsonar.python.xunit.reportPaths=xunit-*.xml
-      -Dsonar.host.url=$SONAR_URL
-      -Dsonar.token=$SONAR_TOKEN
-      -Dsonar.projectKey=$SONAR_KEY
-      -Dsonar.projectVersion=$(git describe)
-      -Dsonar.qualitygate.wait=True
-
-.publish-docker: &publish-docker
-  stage: publish
+.upload-docker: &upload-docker
+  stage: upload
   image: docker:20
   services:
     - name: docker:20-dind
@@ -298,31 +331,31 @@ publish:sonar:
         docker push "$IMAGE_NAME:$MINOR"
       fi
 
-publish:rdiffweb:docker:
-  <<: *publish-docker
+upload:rdiffweb:docker:
+  <<: *upload-docker
   needs:
-    - package:rdiffweb:deb
-    - publish:rdiffweb:deb
+    - package:deb
+    - upload:deb
   variables:
     PKGAPP: rdiffweb
-    DIST: *stable_debian
+    DIST: $BUILD_DIST
     CWD: .
   before_script:
     - export FILE=$(ls -1 ./dist/$DIST/$PKGAPP*.deb | tail -n 1)
 
-publish:minarca-server:docker:
-  <<: *publish-docker
+upload:minarca-server:docker:
+  <<: *upload-docker
   needs:
     - package:minarca-server:deb
-    - publish:minarca-server:deb
+    - upload:deb
   variables:
     PKGAPP: minarca-server
     CWD: minarca-server/docker
   before_script:
     - export FILE=$(ls -1 ./dist/$PKGAPP*.deb | tail -n 1)
 
-.publish-docker-readme: &publish-docker-readme
-  stage: publish
+.upload-docker-readme: &upload-docker-readme
+  stage: upload
   only:
     variables:
       - $DOCKER_USR
@@ -334,10 +367,10 @@ publish:minarca-server:docker:
   script:
     - /docker-pushrm
 
-publish:rdiffweb:docker-readme:
-  <<: *publish-docker-readme
+upload:rdiffweb:docker-readme:
+  <<: *upload-docker-readme
   needs:
-    - publish:rdiffweb:docker
+    - upload:rdiffweb:docker
   variables:
     DOCKER_USER: $DOCKER_USR
     DOCKER_PASS: $DOCKER_PWD
@@ -346,10 +379,10 @@ publish:rdiffweb:docker-readme:
     PUSHRM_TARGET: docker.io/ikus060/rdiffweb
     PUSHRM_FILE: $CI_PROJECT_DIR/README.md
 
-publish:minarca-server:docker-readme:
-  <<: *publish-docker-readme
+upload:minarca-server:docker-readme:
+  <<: *upload-docker-readme
   needs:
-    - publish:minarca-server:docker
+    - upload:minarca-server:docker
   variables:
     DOCKER_USER: $DOCKER_USR
     DOCKER_PASS: $DOCKER_PWD
@@ -358,48 +391,50 @@ publish:minarca-server:docker-readme:
     PUSHRM_TARGET: docker.io/ikus060/minarca-server
     PUSHRM_FILE: $CI_PROJECT_DIR/minarca-server/docker/README.md
 
-.publish-deb: &publish-deb
-  stage: publish
+upload:dsc:
+  needs:
+    - package:dsc
   only:
     variables:
       - $NEXUS_USR
       - $NEXUS_PWD
-  parallel:
-    matrix: *dist_matrix
-  before_script:
-    - |
-      if [[ "$CI_COMMIT_TAG" == *.+([0-9]) ]]; then
-        export APT_URL="$NEXUS_URL/repository/apt-release-${DIST}/"
-        export APT_DISTRO="${DIST}"
-      else
-        export APT_URL="$NEXUS_URL/repository/apt-dev-${DIST}/"
-        export APT_DISTRO="${DIST}-dev"
-      fi
+      - $CI_COMMIT_TAG
+  script:
+    - pip3 install nexus-pkg-push
+    - export VERSION=$(grep -m1 '^Version:' ./dist/*.dsc | cut -d' ' -f2)
+    - nexus-pkg-push -R ./dist/*.dsc ./dist/*.orig.tar.xz ./dist/*.debian.tar.xz "https://nexus.ikus-soft.com/repository/archive/debian/$CI_PROJECT_NAME/$VERSION/"
+  stage: upload
 
-publish:rdiffweb:deb:
-  <<: *publish-deb
+upload:deb:
+  variables:
+    DIST: $BUILD_DIST
   needs:
-    - package:rdiffweb:deb
-  script: |
-    set -x
-    export FILE=$(ls -1 ./dist/$DIST/$PKGAPP*.deb)
-    curl --fail -u "$NEXUS_USR:$NEXUS_PWD" -H "Content-Type: multipart/form-data" --data-binary "@$FILE" "$APT_URL"
-    # Because Nexus index get rebuild asynchronously.
-    timeout 60 sh -c 'until curl --fail -s "${APT_URL}/dists/${APT_DISTRO}/main/binary-all/Packages" | grep -q "$(basename "$FILE")"; do sleep 1; done'
-
-publish:minarca-server:deb:
-  <<: *publish-deb
-  needs:
+    - package:deb
     - package:minarca-server:deb
-  script: |
-    set -x
-    export FILE=$(ls -1 ./dist/$PKGAPP*.deb)
-    curl --fail -u "$NEXUS_USR:$NEXUS_PWD" -H "Content-Type: multipart/form-data" --data-binary "@$FILE" "$APT_URL"
-    # Because Nexus index get rebuild asynchronously.
-    timeout 60 sh -c 'until curl --fail -s "${APT_URL}/dists/${APT_DISTRO}/main/binary-amd64/Packages" | grep -q "$(basename "$FILE")"; do sleep 1; done'
+  only:
+    variables:
+      - $NEXUS_USR
+      - $NEXUS_PWD
+  script: 
+    - |
+      if [[ "$CI_COMMIT_TAG" == *.*.? ]]; then
+        export APT_URL="https://nexus.ikus-soft.com/repository/apt-release"
+      else
+        export APT_URL="https://nexus.ikus-soft.com/repository/apt-dev"
+      fi
+    - pip3 install nexus-pkg-push
+    - nexus-pkg-push --distribution=${ALL_DIST} ./dist/$BUILD_DIST/*.deb "$APT_URL"
+    - nexus-pkg-push --distribution=${ALL_DIST} ./dist/*.deb "$APT_URL"
+    - |
+      IFS=',' read -ra DISTRIBUTIONS <<< "$ALL_DIST"
+      for DIST in "${DISTRIBUTIONS[@]}"; do
+        nexus-pkg-push ./dist/$DIST/*.deb "$APT_URL-$DIST"
+        nexus-pkg-push ./dist/*.deb "$APT_URL-$DIST"
+      done
+  stage: upload
 
-publish:wheel:
-  stage: publish
+upload:wheel:
+  stage: upload
   only:
     variables:
       - $NEXUS_USR
@@ -417,8 +452,8 @@ publish:wheel:
       twine upload dist/*.whl dist/*.tar.gz -u $PYPI_USR -p $PYPI_PWD
     fi
 
-publish:doc:
-  stage: publish
+upload:doc:
+  stage: upload
   only:
     variables:
       - $NEXUS_USR
@@ -443,13 +478,14 @@ deploy:dev:
       - $GITLAB_ANSIBLE_TOKEN
   allow_failure: True
   needs:
-    - package:rdiffweb:deb
+    - upload:deb
+    - package:deb
     - package:minarca-server:deb
   parallel:
     matrix:
       - PKGAPP: rdiffweb
         TRIGGER: RDIFFWEB_VERSION
-        DIST: *stable_debian
+        DIST: $BUILD_DIST
       - PKGAPP: minarca-server
         TRIGGER: MINARCA_VERSION
   image: heitormotta/pipeline-trigger:2.9.0
@@ -473,7 +509,7 @@ e2e-test:minarca:deb:
   allow_failure: True
   variables:
     GIT_STRATEGY: none
-    DIST: *stable_debian
+    DIST: $BUILD_DIST
   needs:
   - deploy:dev
   image: buildpack-deps:$DIST
@@ -592,11 +628,11 @@ e2e-test:rdiffweb:docker:
   variables:
     PKGAPP: rdiffweb
   needs:
-    - publish:rdiffweb:docker
+    - upload:rdiffweb:docker
 
 e2e-test:minarca-server:docker:
   <<: *e2e-test-docker
   variables:
     PKGAPP: minarca-server
   needs:
-    - publish:minarca-server:docker
+    - upload:minarca-server:docker

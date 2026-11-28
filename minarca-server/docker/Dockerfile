@@ -19,8 +19,8 @@ RUN set -x && \
     apt update  && \
     apt install -y --no-install-recommends ca-certificates curl gpg && \
     curl -L https://www.ikus-soft.com/archive/minarca/public.key | gpg --dearmor > /usr/share/keyrings/minarca-keyring.gpg  && \
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/minarca-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-release-trixie/ trixie main" > /etc/apt/sources.list.d/minarca.list && \
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/minarca-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-dev-trixie/ trixie-dev main" >> /etc/apt/sources.list.d/minarca.list && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/minarca-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-release/ trixie main" > /etc/apt/sources.list.d/minarca.list && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/minarca-keyring.gpg] https://nexus.ikus-soft.com/repository/apt-dev/ trixie main" >> /etc/apt/sources.list.d/minarca.list && \
     echo 'Package: *' > /etc/apt/preferences.d/minarca && \
     echo 'Pin: origin "nexus.ikus-soft.com"' >> /etc/apt/preferences.d/minarca && \
     echo 'Pin: release a=/dev/' >> /etc/apt/preferences.d/minarca && \

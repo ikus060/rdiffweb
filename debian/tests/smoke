@@ -5,5 +5,14 @@ set -ex
 # Author: Patrik Dufresne <patrik@ikus-soft.com>
 #
 # This very simple test just checks that the binary starts
-
+rdiffweb --version
 rdiffweb --help 2>&1 | grep 'usage:'
+
+# Start the web server and wait for it to be ready
+DB_DIR="$(mktemp -d)"
+rdiffweb --database-uri ${DB_DIR}/rdw.db &
+PID=$!
+trap 'kill $PID; sleep 1;' EXIT
+
+# Wait for the web server to be ready
+timeout 15 bash -c 'until curl -L --fail --silent http://localhost:8080 > /dev/null; do sleep 1; done'

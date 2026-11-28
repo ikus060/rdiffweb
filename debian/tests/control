@@ -1,7 +1,7 @@
 Tests:
  smoke,
 Depends:
+ curl,
  rdiffweb,
 Restrictions:
  allow-stderr,
- superficial,
