@@ -1,3 +1,10 @@
+rdiffweb (7.2.2-1) unstable; urgency=medium
+
+  * model: fix postgresql timezone by forcing UTC on connect #397
+  * ci: update pipeline
+
+ -- Patrik Dufresne <patrik@ikus-soft.com>  Sun, 29 Nov 2026 11:16:34 -0500
+
 rdiffweb (7.2.1-1) unstable; urgency=medium
 
   * docs: change PostgreSQL URI scheme to postgresql+psycopg2

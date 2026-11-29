@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [7.2.2](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.2) - 2026-11-29
+
+<small>[Compare with 7.2.1](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.1...7.2.2)</small>
+
+### Fixed
+
+- model: fix postgresql timezone by forcing UTC on connect #397 ([4e1c9f8](https://gitlab.com/ikus-soft/rdiffweb/commit/4e1c9f8b1773b676c3664ddb583338e474850624) by Patrik Dufresne).
+
+### Misc
+
+- ci: update pipeline ([f328370](https://gitlab.com/ikus-soft/rdiffweb/commit/f3283706aafa67ee349c59e920fa68b0169d4d66) by Patrik Dufresne).
+
 ## [7.2.1](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.1) - 2026-10-30
 
 <small>[Compare with 7.2.0](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.0...7.2.1)</small>
