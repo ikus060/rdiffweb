@@ -909,17 +909,17 @@ class RdiffRepo(object):
         try:
             return listdir(self._data_path)
         except FileNotFoundError:
-            logger.warning(f'folder not found {self._data_path}', exc_info=1)
+            logger.warning(f'folder not found {self._data_path}')
             self._entries_status = ('broken', _('The repository cannot be found or is badly damaged.'), _('Broken'))
         except PermissionError:
-            logger.warning(f'permissions error listing {self._data_path}', exc_info=1)
+            logger.warning(f'permissions error listing {self._data_path}')
             self._entries_status = (
                 'broken',
                 _("Permissions denied. Contact administrator to check repository's permissions."),
                 _('Broken'),
             )
         except OSError as e:
-            logger.warning(f'error listing folder {self._data_path}', exc_info=1)
+            logger.warning(f'error listing folder {self._data_path}')
             self._entries_status = ('broken', _("%s. Contact administrator if problem persist.") % e, _('Broken'))
         return []
 
