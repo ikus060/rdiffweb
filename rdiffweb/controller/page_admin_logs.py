@@ -20,6 +20,8 @@ import subprocess
 import cherrypy
 from cherrypy.lib.static import serve_file
 
+from rdiffweb.core.jail import child_env
+
 from . import validate_int
 
 
@@ -43,7 +45,11 @@ class AdminLogsPage:
         Return a list of log files to be shown in admin area.
         """
         return subprocess.check_output(
-            ['tail', '-n', str(limit), filename], stderr=subprocess.STDOUT, encoding=encoding, errors='replace'
+            ['tail', '-n', str(limit), filename],
+            stderr=subprocess.STDOUT,
+            encoding=encoding,
+            errors='replace',
+            env=child_env(),
         )
 
     @cherrypy.expose

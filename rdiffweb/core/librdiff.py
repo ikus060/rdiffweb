@@ -32,6 +32,7 @@ from cached_property import cached_property
 from cherrypy_foundation.tools.i18n import gettext_lazy as _
 
 import rdiffweb.core.dircache  # noqa
+from rdiffweb.core.jail import LANG, child_env
 from rdiffweb.core.restore import pipe_restore
 
 # Cached os.listdir
@@ -45,12 +46,6 @@ RDIFF_BACKUP_DATA = b"rdiff-backup-data"
 
 # Increment folder name.
 INCREMENTS = b"increments"
-
-# Define the default LANG environment variable to be passed to rdiff-backup
-# restore command line to make sure the binary output stdout as utf8 otherwise
-# we end up with \x encoded characters.
-STDOUT_ENCODING = 'utf-8'
-LANG = "en_US." + STDOUT_ENCODING
 
 
 def _is_child_of(child, parent):
@@ -68,7 +63,7 @@ def rdiff_backup_version():
     Get rdiff-backup version
     """
     try:
-        output = subprocess.check_output([find_rdiff_backup(), '--version'])
+        output = subprocess.check_output([find_rdiff_backup(), '--version'], env=child_env(LANG=LANG))
         m = re.search(b'([0-9]+).([0-9]+).([0-9]+)', output)
         return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
     except Exception:
@@ -85,7 +80,7 @@ def find_rdiff_backup():
     cmd = shutil.which('rdiff-backup', path=path)
     if not cmd:
         raise FileNotFoundError("can't find `rdiff-backup` executable in PATH: %s" % os.environ['PATH'])
-    return os.fsencode(cmd)
+    return cmd
 
 
 def find_rdiff_backup_delete():
@@ -436,7 +431,7 @@ class MetadataEntry(AbstractEntry):
         compressed vs not-compressed file.
         """
         if self._is_compressed:
-            process = subprocess.Popen(['zcat', self.path], stdout=subprocess.PIPE)
+            process = subprocess.Popen(['zcat', self.path], stdout=subprocess.PIPE, env=child_env(LANG=LANG))
             return process.stdout
         return open(self.path, 'rb')
 
@@ -675,6 +670,7 @@ class LogEntry(MetadataEntry):
                 stderr=subprocess.STDOUT,
                 encoding=encoding,
                 errors='replace',
+                env=child_env(LANG=LANG),
             )
         with open(self.path, 'r', encoding=encoding, errors='replace') as f:
             return f.read()
@@ -695,9 +691,14 @@ class LogEntry(MetadataEntry):
                 stderr=subprocess.STDOUT,
                 encoding=encoding,
                 errors='replace',
+                env=child_env(LANG=LANG),
             )
         return subprocess.check_output(
-            ['tail', '-n', str(num), self.path], stderr=subprocess.STDOUT, encoding=encoding, errors='replace'
+            ['tail', '-n', str(num), self.path],
+            stderr=subprocess.STDOUT,
+            encoding=encoding,
+            errors='replace',
+            env=child_env(LANG=LANG),
         )
 
 
@@ -859,7 +860,7 @@ class RdiffRepo(object):
         rdiff_backup_delete = find_rdiff_backup_delete()
         cmdline = [rdiff_backup_delete, path_obj.full_path]
         logger.info('executing: %r' % cmdline)
-        process = subprocess.Popen(cmdline, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={'LANG': LANG})
+        process = subprocess.Popen(cmdline, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=child_env(LANG=LANG))
         for line in process.stdout:
             line = line.rstrip(b'\n').decode('utf-8', errors='replace')
             logger.info('rdiff-backup-delete: %s' % line)
@@ -1098,7 +1099,7 @@ class RdiffRepo(object):
             b'--older-than=' + str(remove_older_than).encode(encoding='latin1') + b'D',
             self.full_path,
         ]
-        process = subprocess.Popen(cmdline, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={'LANG': LANG})
+        process = subprocess.Popen(cmdline, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=child_env(LANG=LANG))
         for line in process.stdout:
             line = line.rstrip(b'\n').decode('utf-8', errors='replace')
             logger.info('remove-older: %s' % line)
@@ -1140,15 +1141,6 @@ class RdiffRepo(object):
         # Search full path location of rdiff-backup.
         rdiff_backup = find_rdiff_backup()
 
-        # Need to explicitly export some environment variable. Do not export
-        # all of them otherwise it also export some python environment variable
-        # and might brake rdiff-backup process.
-        env = {
-            'LANG': LANG,
-        }
-        if os.environ.get('TMPDIR'):
-            env['TMPDIR'] = os.environ['TMPDIR']
-
         # Execute the restore process and pipe the result.
         fileobj = pipe_restore(
             rdiff_backup,
@@ -1156,7 +1148,7 @@ class RdiffRepo(object):
             restore_as_of=restore_as_of,
             kind=kind,
             encoding=self._encoding.name,
-            env=env,
+            env=child_env(LANG=LANG),
         )
 
         return filename, fileobj
