@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import os
+import tempfile
 import unittest
 
 import configargparse
@@ -27,6 +28,26 @@ class TestParseArg(unittest.TestCase):
     def test_parse_args(self):
         args = parse_args(['--serverport', '8081'])
         self.assertEqual(args.server_port, 8081)
+
+    def test_encryption_key_accepts_hex_and_file(self):
+        key = '0123456789abcdef0123456789abcdef'
+        self.assertEqual(key, parse_args(['--encryption-key', key]).encryption_key)
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='ascii', delete=False) as key_file:
+            key_file.write(key)
+            key_file.flush()
+            args = parse_args(['--encryption-key', key_file.name])
+        os.unlink(key_file.name)
+        self.assertEqual(key, args.encryption_key)
+
+    def test_encryption_key_rejects_relative_file(self):
+        with self.assertRaises(SystemExit):
+            parse_args(['--encryption-key', 'relative-key-file'])
+        with self.assertRaises(SystemExit):
+            parse_args(['--encryption-key', './relative-key-file'])
+
+    def test_encryption_key_rejects_unreadable_file(self):
+        with self.assertRaises(SystemExit):
+            parse_args(['--encryption-key', '/nonexistent/rdiffweb-encryption-key'])
 
     def test_welcome_msg(self, *args):
         # Test with old argument without dash (-)

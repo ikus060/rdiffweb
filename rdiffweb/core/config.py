@@ -16,6 +16,7 @@
 import argparse
 import grp
 import logging
+import os
 import pwd
 import re
 import sys
@@ -26,6 +27,8 @@ import configargparse
 from babel import Locale, dates
 
 from rdiffweb import __version__
+
+DEFAULT_ENCRYPTION_KEY = '790bd5f054abf6e61d153660f9641c7f2c095268e5f00742146f98644f4d0f11'
 
 # Define the logger
 logger = logging.getLogger(__name__)
@@ -133,6 +136,30 @@ def _umask(value):
         return int(value, base=8)
     except ValueError:
         raise argparse.ArgumentTypeError('Invalid umask: %s' % value)
+
+
+def _time(value):
+    if not re.match(r'^([01]\d|2[0-3]):[0-5]\d$', value):
+        raise argparse.ArgumentTypeError('time must be in HH:MM format')
+    return value
+
+
+def _encryption_key(value):
+    # Absolute path means key file, otherwise value is a hex key
+    if os.path.isabs(value):
+        try:
+            with open(value, encoding='ascii') as key_file:
+                value = key_file.read().strip()
+        except (OSError, UnicodeError) as e:
+            raise argparse.ArgumentTypeError(f'unable to read encryption key file: {e}')
+
+    try:
+        key = bytes.fromhex(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError('encryption key must be hexadecimal or an absolute path to a key file')
+    if len(key) not in (16, 24, 32):
+        raise argparse.ArgumentTypeError('encryption key must decode to 16, 24, or 32 bytes')
+    return value
 
 
 def _timezone(value):
@@ -273,8 +300,17 @@ def get_parser():
     )
 
     parser.add_argument(
+        '--provider-runner-time',
+        type=_time,
+        metavar='TIME',
+        help='time when to execute cloud provider backups.',
+        default='03:00',
+    )
+
+    parser.add_argument(
         '--email-notification-time',
         '--emailnotificationtime',
+        type=_time,
         metavar='TIME',
         help='time when the email notification should be sent for inactive backups. e.g.: 22:00 Default value: 23:00',
         default='23:00',
@@ -704,6 +740,7 @@ def get_parser():
     parser.add(
         '--remove-older-time',
         '--removeoldertime',
+        type=_time,
         metavar='TIME',
         help="Time when to execute the remove older scheduled job. e.g.: 22:30",
         default='23:00',
@@ -711,6 +748,7 @@ def get_parser():
 
     parser.add(
         '--disk-usage-time',
+        type=_time,
         metavar='TIME',
         help="Time when to execute disk usage analysis.",
         default='02:00',
@@ -843,6 +881,25 @@ def get_parser():
         '--latest-version-url',
         help="URL used to check if the current version is the latest version. To disable this feature, the URL could be empty. Default to: https://latest.ikus-soft.com/rdiffweb/latest_version",
         default='https://latest.ikus-soft.com/rdiffweb/latest_version',
+    )
+
+    parser.add_argument(
+        '--encryption-key',
+        type=_encryption_key,
+        help='hexadecimal key decoding to 16, 24, or 32 bytes, or @/absolute/path to a file containing the hex key. Required to configure cloud provider credentials.',
+        default=DEFAULT_ENCRYPTION_KEY,
+    )
+
+    # Google Drive options
+    parser.add_argument(
+        '--drive-client-id',
+        help='OAuth client ID for Google Drive backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--drive-client-secret',
+        help='OAuth client secret for Google Drive backups.',
+        default='',
     )
 
     parser.add_argument('--version', action='version', version='%(prog)s ' + __version__)

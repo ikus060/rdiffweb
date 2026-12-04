@@ -16,20 +16,19 @@
 
 import contextvars
 import itertools
-import json
 import logging
 from collections import namedtuple
 from contextlib import contextmanager
 
 import cherrypy
 import cherrypy_foundation.plugins.db  # noqa
-from sqlalchemy import Column, String, Text, and_, event, inspect, select, text
+from sqlalchemy import Column, String, and_, event, inspect, select, text
 from sqlalchemy.orm import Session, backref, declared_attr, foreign, relationship, remote, validates
 from sqlalchemy.sql.functions import func
 from sqlalchemy.sql.schema import ForeignKey
 from sqlalchemy.sql.sqltypes import Integer
-from sqlalchemy.types import TypeDecorator
 
+from ._json import JSONString
 from ._timestamp import Timestamp
 from ._update import column_add, column_exists, constraint_add, constraint_exists, is_sqlite
 
@@ -38,33 +37,8 @@ Base = cherrypy.db.base
 
 AUDIT_IGNORE = 'audit_ignore'
 
+
 logger = logging.getLogger(__name__)
-
-
-class JSONString(TypeDecorator):
-    """Stores JSON data as a string in the database."""
-
-    impl = Text  # Use TEXT column type (or String if you prefer)
-    cache_ok = True
-
-    def process_bind_param(self, value, dialect):
-        """Convert Python object -> JSON string (when saving to DB)."""
-        if value is None:
-            return None
-        # If already a string, keep-it as-is it's probably a LIKe pattern.
-        if isinstance(value, str):
-            return value
-        return json.dumps(value, default=str)
-
-    def process_result_value(self, value, dialect):
-        """Convert JSON string -> Python object (when loading from DB)."""
-        if value is None:
-            return None
-        try:
-            return json.loads(value)
-        except (TypeError, json.JSONDecodeError) as e:
-            logger.warning("Failed to deserialize JSON string: %s. Error: %s", value, e)
-            return None
 
 
 class _MessageContext(
