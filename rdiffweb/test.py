@@ -94,6 +94,9 @@ class WebCase(helper.CPWebCase):
         cfg = cls.app_class.parse_args(
             args=[], config_file_contents='\n'.join('%s=%s' % (k, v) for k, v in cls.default_config.items())
         )
+        # Disable background disk usage scans unless a test explicitly needs them.
+        if 'disk-usage-time' not in cls.default_config:
+            cfg.disk_usage_time = None
         # Create Application
         app = cls.app_class(cfg)
         cherrypy.tree.mount(app)
