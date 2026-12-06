@@ -40,7 +40,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Session, relationship, validates
+from sqlalchemy.orm import Session, object_session, relationship, validates
 
 from ._callbacks import add_post_commit_tasks
 from ._message import AUDIT_IGNORE, Message, MessageMixin, get_model_changes
@@ -458,6 +458,10 @@ class UserObject(MessageMixin, Base):
         # Get application config
         cfg = cherrypy.tree.apps[''].cfg
 
+        # A new user has no id until flushed. Flush (without commit) so new repositories can reference it.
+        if self.id is None:
+            self.flush()
+
         dirty = False
         records = list(self.repo_objs)
         user_root = os.fsencode(self.user_root)
@@ -475,9 +479,10 @@ class UserObject(MessageMixin, Base):
                 # Check if repo path exists.
                 record_match = next((record for record in records if record.repopath == os.fsdecode(repopath)), None)
                 if not record_match:
-                    # Add repository to database.
-                    RepoObject(user=self, repopath=os.fsdecode(repopath)).add()
-                    dirty = True
+                    # Add repository to database. Atomic upsert: another request may have inserted
+                    # the same repository after our snapshot, in which case nothing is inserted.
+                    if RepoObject(user=self, repopath=os.fsdecode(repopath)).upsert():
+                        dirty = True
                 else:
                     records.remove(record_match)
             if root.count(SEP) - user_root.count(SEP) >= cfg.max_depth:
@@ -733,6 +738,24 @@ def update_user_schema(target, conn, **kw):
             )
             if not index_exists(conn, 'users_email_index'):
                 users_email_index.create(bind=conn)
+
+
+@event.listens_for(UserObject.repo_objs, 'remove')
+def user_repo_removed(userobj, repoobj, initiator):
+    """
+    Publish event when a persisted repository is removed from its user's collection.
+
+    Removing a repository from the collection (e.g. `refresh_repos(delete=True)`) makes it an orphan.
+    SQLAlchemy deletes it at flush time, but the `after_flush` hook in `_repo.py` doesn't see orphan
+    deletes, so publish here instead. Repositories never saved are ignored.
+    """
+    if repoobj.id is None:
+        return
+    session = object_session(userobj) or cherrypy.db.session
+    # Avoid a duplicate event when the repository is also deleted explicitly.
+    if repoobj in session.deleted:
+        return
+    add_post_commit_tasks(session, 'repo_deleted', userobj, repoobj.repopath)
 
 
 @event.listens_for(Session, 'before_flush')

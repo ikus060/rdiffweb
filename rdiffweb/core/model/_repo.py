@@ -308,6 +308,65 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
         self._status = RepoObject.STATUS_DELETING
         add_post_commit_tasks(self.session, 'scheduler:add_job_now', delete_repo, self.id)
 
+    def upsert(self):
+        """
+        Atomically insert this repository unless the user already has one with the same path.
+
+        Use INSERT ... ON CONFLICT DO NOTHING on the unique (UserID, RepoPath) index, so a concurrent
+        insert by another request can't raise an IntegrityError. Return True if a row was inserted.
+        """
+        session = cherrypy.db.session
+        # Keep references before detaching: removing from the collection clears the `user` backref.
+        userobj = self.user
+        # The constructor attached this instance to the user's collection. Detach it: the row is
+        # written by the statement below, and the ORM must not insert it again.
+        if self in userobj.repo_objs:
+            userobj.repo_objs.remove(self)
+        if self in session:
+            session.expunge(self)
+
+        dialect = session.get_bind().dialect.name
+        if dialect == 'postgresql':
+            from sqlalchemy.dialects.postgresql import insert
+        elif dialect == 'sqlite':
+            from sqlalchemy.dialects.sqlite import insert
+        else:
+            raise NotImplementedError(f'repository upsert is not supported with dialect [{dialect}]')
+
+        # ORM-enabled insert: the returned object is tracked by the session. Use mapped attribute
+        # names (`_keepdays`, `_status`) since the hybrid/property names are not supported by bulk insert.
+        stmt = (
+            insert(RepoObject)
+            .values(
+                userid=userobj.id,
+                repopath=self.repopath,
+                maxage=self.maxage if self.maxage is not None else 0,
+                inactivity=self.inactivity if self.inactivity is not None else 0,
+                _encoding_name=self._encoding_name or '',
+                _keepdays=self._keepdays if self._keepdays is not None else '-1',
+                _ignore_weekday=self._ignore_weekday if self._ignore_weekday is not None else 0,
+                notes=self.notes or '',
+                _status=self._status or '',
+            )
+            .on_conflict_do_nothing(index_elements=[RepoObject.__table__.c.UserID, RepoObject.__table__.c.RepoPath])
+            .returning(RepoObject)
+        )
+        inserted = session.execute(stmt).scalars().first()
+        if inserted is None:
+            # Another request inserted this repository first.
+            return False
+        # Audit the creation, as the ORM flush hook would have done, and reload the user's collection.
+        inserted.add_message(
+            Message(
+                changes={'userid': ['', userobj.id], 'repopath': ['', self.repopath]},
+                type=Message.TYPE_NEW,
+            )
+        )
+        # Notify once committed.
+        add_post_commit_tasks(session, 'repo_added', userobj, self.repopath)
+        session.expire(userobj, ['repo_objs'])
+        return True
+
     def delete_repo(self):
         # Delete repo on disk
         RdiffRepo.delete_repo(self)
