@@ -562,6 +562,13 @@ class AdminTest(rdiffweb.test.WebCase):
         self.assertInBody("638.99 KiB")
         self.assertStatus(200)
 
+    def test_edit_invalid_quota(self):
+        # Invalid quota input leaves the field unset when the form is rendered again.
+        self._edit_user("admin", disk_quota='invalid')
+        self.assertStatus(200)
+        self.assertInBody("Not a valid file size value")
+        self.assertInBody("Unlimited")
+
     @parameterized.expand(
         [
             ('8765432', 8765432),
