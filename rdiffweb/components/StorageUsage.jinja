@@ -11,7 +11,9 @@
   </div>
   <span class="fw-bold fs-5">
     {{ disk_usage | filesize }}
-    <span class="text-muted fw-normal fs-6">/ {{ disk_quota | filesize }}</span>
+    <span class="text-muted fw-normal fs-6">
+      / {{ disk_quota | filesize if disk_quota else _("Unlimited") }}
+    </span>
   </span>
 </div>
 {% set bg_colors = [
