@@ -52,11 +52,15 @@ dev = [
     "flake8==7.3.0",
     "isort==8.0.1",
 ]
+imap = [
+    "imapclient",
+]
 postgresql = [
     "psycopg2-binary",
 ]
 test = [
     "html5lib",
+    "imapclient",
     "pytest",
     "parameterized",
     "responses",

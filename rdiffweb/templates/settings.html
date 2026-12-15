@@ -16,8 +16,75 @@
     </div>
     <div class="rdw-container">
       <p class="text-secondary small mb-4">
-        {% trans %}Adjust the notification period, retention policy, display encoding, and other options for this repository to match your backup frequency and storage requirements.{% endtrans %}
+        {% trans %}Configure the backup source, what gets backed up, notifications and display options for this repository. {% endtrans %}
       </p>
+      {% if repo.provider %}
+        {# Cloud Provider settings #}
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <RdwIcon value="bi-cloud text-primary" class="me-1" />
+            {%- trans %}Backup source{% endtrans %}
+          </div>
+          <div class="card-body">
+            {% set missing_dependencies_message = repo.provider.missing_dependencies_message %}
+            {% if missing_dependencies_message %}
+              <div class="alert alert-warning d-flex gap-2 py-2" role="alert">
+                <RdwIcon value="bi-exclamation-triangle" />
+                <div class="small">{{ missing_dependencies_message }}</div>
+              </div>
+            {% endif %}
+            {% if repo.provider.is_credentials_configured %}
+              {# Ribbon to reconnect #}
+              {% set credentials_account = repo.provider.credentials_account or repo.provider.provider_display_name %}
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 border rounded-3 p-3 mb-4">
+                <div class="d-flex align-items-center gap-3">
+                  <span class="rounded-circle bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center justify-content-center fw-bold"
+                        style="width:40px;
+                               height:40px">{{ credentials_account[0].upper() }}</span>
+                  <div>
+                    <div class="fw-semibold">{{ credentials_account }}</div>
+                  </div>
+                </div>
+                {% if credentials_form %}
+                  <div class="btn-group">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            data-action="connect"
+                            data-bs-toggle="modal"
+                            data-bs-target="#rdw-provider-connect-modal">
+                      <RdwIcon value="bi-arrow-repeat" class="me-1" />
+                      {%- trans %}Reconnect{% endtrans %}
+                    </button>
+                  </div>
+                {% endif %}
+              </div>
+              <cf:Field :field="form.provider" />
+            {% else %}
+              {# Provider Connect Form. #}
+              {% set provider_icon = repo.provider.provider_icon or 'bi-cloud-arrow-down' %}
+              {% set provider_name = repo.provider.provider_display_name %}
+              <div id="state-disconnected"
+                   class="text-center border rounded-3 bg-body-tertiary p-4">
+                <RdwIcon :value="provider_icon" class="fs-1 text-body-secondary" />
+                <h3 class="h6 mt-2" id="empty-title">
+                  {% trans provider_name=provider_name %}Connect your {{ provider_name }}{% endtrans %}
+                </h3>
+                <p class="text-body-secondary small mb-3" id="empty-desc">
+                  {% trans %}You will be redirected to authorize read-only access.{% endtrans %}
+                </p>
+                <button type="button"
+                        class="btn btn-primary"
+                        id="open-connect-btn"
+                        data-bs-toggle="modal"
+                        data-bs-target="#rdw-provider-connect-modal">
+                  <RdwIcon :value="provider_icon" class="me-2" />
+                  {%- trans provider_name=provider_name %}Connect with {{ provider_name }}{% endtrans %}
+                </button>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
       {# Notes #}
       <div class="card mb-3">
         <div class="card-header d-flex align-items-center gap-2">
@@ -87,6 +154,50 @@
       </div>
     </div>
   </div>
+  {# Connect Modal #}
+  {% if repo.provider and credentials_form %}
+    {% set provider_name = repo.provider.provider_display_name %}
+    {% set provider_is_oauth = repo.provider.get_provider_class().get_authorize_url | d(False) %}
+    {% set modal_title %}
+      {% trans provider_name %}Connect {{ provider_name }}{% endtrans %}
+    {% endset %}
+    {% set modal_submit %}
+      {% if provider_is_oauth %}
+        <RdwIcon value="bi-box-arrow-up-right" class="me-1" />
+        {% trans provider_name %}Continue to {{ provider_name }}{% endtrans %}
+      {% else %}
+        {% trans provider_name %}Connect to {{ provider_name }}{% endtrans %}
+      {% endif %}
+    {% endset %}
+    <form method="post" action="#">
+      <input type="hidden" name="action" value="connect" />
+      <ModalDialog id="rdw-provider-connect-modal"
+                   :title="modal_title"
+                   :submit="modal_submit"
+                   :show="credentials_form.error_message">
+        {# Error message if any. #}
+        {% if credentials_form.error_message %}<p class="text-danger">{{ credentials_form.error_message }}</p>{% endif %}
+        {# Check if OAuth #}
+        {% if provider_is_oauth %}
+          <div class="alert alert-info d-flex gap-2 py-2" role="alert">
+            <RdwIcon value="bi-shield-lock" />
+            <div class="small">
+              {% trans provider_name=provider_name %}You'll be redirected to
+              <b>
+                {{ provider_name }}
+              </b>
+              to sign in.{% endtrans %}
+              <span id="oauth-scope">
+                {% trans %}Minarca requests read-only access to your files and shared drives.{% endtrans %}
+              </span>
+              {% trans %}Your password is never shared with Minarca.{% endtrans %}
+            </div>
+          </div>
+        {% endif %}
+        <cf:Fields :form="credentials_form" />
+      </ModalDialog>
+    </form>
+  {% endif %}
   {# Delete Repo Modal #}
   <form method="post" action="{{ url_for('delete', repo) }}">
     <ModalConfirm id="rdw-delete-repo-modal"

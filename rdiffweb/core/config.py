@@ -892,13 +892,35 @@ def get_parser():
 
     # Google Drive options
     parser.add_argument(
-        '--drive-client-id',
+        '--gdrive-client-id',
         help='OAuth client ID for Google Drive backups.',
         default='',
     )
     parser.add_argument(
-        '--drive-client-secret',
+        '--gdrive-client-secret',
         help='OAuth client secret for Google Drive backups.',
+        default='',
+    )
+
+    # Gmail and Outlook OAuth options
+    parser.add_argument(
+        '--gmail-client-id',
+        help='OAuth client ID for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--gmail-client-secret',
+        help='OAuth client secret for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-id',
+        help='OAuth client ID for Outlook backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-secret',
+        help='OAuth client secret for Outlook backups.',
         default='',
     )
 

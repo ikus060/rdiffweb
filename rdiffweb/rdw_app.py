@@ -47,7 +47,9 @@ from cherrypy_foundation.url import url_for
 import rdiffweb
 import rdiffweb.controller.filter_authorization
 import rdiffweb.core.diskusage
+import rdiffweb.core.model.provider
 import rdiffweb.core.notification
+import rdiffweb.core.provider_runner
 import rdiffweb.core.quota
 import rdiffweb.core.remove_older
 import rdiffweb.tools.enrich_session
@@ -58,6 +60,7 @@ from rdiffweb.controller import breadcrumb_page, breadcrumb_repo, page_registry
 from rdiffweb.controller.api import ApiPage
 from rdiffweb.controller.dispatch import staticfile
 from rdiffweb.controller.page_admin import AdminPage
+from rdiffweb.controller.page_backup import BackupPage
 from rdiffweb.controller.page_browse import BrowsePage
 from rdiffweb.controller.page_delete import DeletePage
 from rdiffweb.controller.page_graphs import GraphsPage
@@ -67,6 +70,7 @@ from rdiffweb.controller.page_login import LoginPage, LogoutPage
 from rdiffweb.controller.page_logs import LogsPage
 from rdiffweb.controller.page_mfa import MfaPage
 from rdiffweb.controller.page_prefs import PreferencesPage
+from rdiffweb.controller.page_redirect import RedirectPage
 from rdiffweb.controller.page_repo_activity import RepoActivityPage
 from rdiffweb.controller.page_restore import RestorePage
 from rdiffweb.controller.page_settings import SettingsPage
@@ -184,11 +188,13 @@ class Root:
         self.admin = AdminPage()
         self.prefs = PreferencesPage()
         self.settings = SettingsPage()
+        self.backup = BackupPage()
         self.api = ApiPage()
         self.graphs = GraphsPage()
         self.logs = LogsPage()
         self.activity = RepoActivityPage()
         self.static = Static()
+        self.redirect = RedirectPage()
 
         # Register robots.txt
         robots_txt = importlib.resources.files('rdiffweb') / 'static/robots.txt'
@@ -330,6 +336,8 @@ class RdiffwebApp(Application):
                 'diskusage.execution_time': self.cfg.disk_usage_time,
                 # Configure remove_older plugin
                 'remove_older.execution_time': self.cfg.remove_older_time,
+                # Configure cloud provider backup
+                'provider_runner.execution_time': self.cfg.provider_runner_time,
                 # Configure notification plugin
                 'notification.execution_time': self.cfg.email_notification_time,
                 'notification.send_changed': self.cfg.email_send_changed_notification,
