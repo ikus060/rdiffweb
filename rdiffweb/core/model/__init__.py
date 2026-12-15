@@ -20,6 +20,7 @@ from sqlalchemy.engine import Engine
 from ._diskusage import DiskUsage  # noqa
 from ._message import Message  # noqa
 from ._repo import RepoObject  # noqa
+from ._repo_provider import RepoProvider  # noqa
 from ._session import SessionObject  # noqa
 from ._sshkey import SshKey, sshkey_fingerprint_index  # noqa
 from ._token import Token  # noqa

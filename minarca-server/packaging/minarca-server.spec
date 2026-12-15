@@ -122,10 +122,13 @@ debbuild(
     depends=[
         'adduser',
         'bubblewrap',
+        'ca-certificates',
         'libc6',
         'libstdc++6',
         'openssh-client',
         'openssh-server',
+        'rdiffmount-gdrive',
+        'rdiffmount-imap',
         'rdiff-backup-2.2',
     ],
 )
