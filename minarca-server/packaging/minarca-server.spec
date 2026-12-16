@@ -123,6 +123,7 @@ debbuild(
     depends=[
         'adduser',
         'bubblewrap',
+        'ca-certificates',
         'libc6',
         'libstdc++6',
         'openssh-client',
@@ -130,4 +131,9 @@ debbuild(
         'openssl',
         'rdiff-backup-2.2',
     ],
+    suggests=[
+        'fuse3',
+        'rdiffmount-gdrive',
+        'rdiffmount-imap',
+    ]
 )

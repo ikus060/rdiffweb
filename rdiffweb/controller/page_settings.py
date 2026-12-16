@@ -21,8 +21,9 @@ import logging
 import cherrypy
 from cherrypy_foundation.flash import flash
 from cherrypy_foundation.tools.i18n import gettext_lazy as _
+from cherrypy_foundation.widgets import FormFieldWidget
 from markupsafe import Markup, escape
-from wtforms.fields import SelectField, SelectMultipleField, TextAreaField
+from wtforms.fields import FormField, SelectField, SelectMultipleField, TextAreaField
 from wtforms.validators import Length, ValidationError
 from wtforms.widgets import html_params
 
@@ -170,7 +171,7 @@ class WeekdayField(SelectMultipleField):
         return Markup(''.join(html))
 
 
-class RepoSettingsForm(DbForm):
+class BaseRepoSettingsForm(DbForm):
     maxage = TimedeltaField(
         _('Overdue Period'),
         description=_("A notification is triggered after this many consecutive days without a backup session."),
@@ -291,6 +292,11 @@ class RepoSettingsForm(DbForm):
             if field.data < self.maxage.data:
                 raise ValidationError(_('Inactivity Period must be greater than or equal to Overdue Period.'))
 
+    def process(self, formdata=None, obj=None, data=None, extra_filters=None, **kwargs):
+        if obj is not None and obj.provider:
+            kwargs.setdefault("provider", obj.provider)
+        super().process(formdata=formdata, obj=obj, data=data, extra_filters=extra_filters, **kwargs)
+
     def populate_obj(self, repo_obj):
         repo_obj.maxage = self.maxage.data
         repo_obj.inactivity = self.inactivity.data
@@ -299,13 +305,33 @@ class RepoSettingsForm(DbForm):
         repo_obj.encoding = self.encoding.data
         repo_obj.notes = self.notes.data
 
+        # Save provider config
+        if repo_obj.provider and getattr(self, 'provider', None):
+            self.provider.form.populate_obj(repo_obj.provider)
+
     def save_to_db(self, repo_obj, message_body=None):
-        # Add Message to explain changes.
+        # Persist changes to database
         if message_body:
             message_obj = Message(body=message_body)
             repo_obj.add_message(message_obj)
+        if not super().save_to_db(repo_obj):
+            return False
 
-        return super().save_to_db(repo_obj)
+        return True
+
+
+def RepoSettingsForm(obj, **kwargs):
+    attrs = {}
+    if obj.provider:
+        provider_cls = obj.provider.get_provider_class()
+        if provider_cls and provider_cls.config_form_class:
+            label = _('%s options') % provider_cls.display_name
+            attrs['provider'] = FormField(
+                form_class=provider_cls.config_form_class,
+                label=label,
+                widget=FormFieldWidget(),
+            )
+    return type('RepoSettingsForm', (BaseRepoSettingsForm,), attrs)(obj=obj, **kwargs)
 
 
 @cherrypy.tools.poppath()
@@ -324,14 +350,39 @@ class SettingsPage:
         Show user general settings
         """
         repo_obj = RepoObject.get_repo(path)
+
+        # Create repo setting form
         form = RepoSettingsForm(obj=repo_obj)
-        message_body = kwargs.get('body', False)
-        if form.validate_on_submit() and form.save_to_db(repo_obj, message_body=message_body):
-            flash(_("Settings modified successfully."), level='success')
-            raise cherrypy.HTTPRedirect("")
-        if form.error_message:
-            flash(form.error_message, level='error')
-        return {'form': form, 'repo': repo_obj}
+
+        # Create credentials form.
+        credentials_form = None
+        if repo_obj.provider:
+            repo_provider = repo_obj.provider
+            provider_cls = repo_provider.get_provider_class()
+            if provider_cls and provider_cls.credentials_form_class:
+                credentials_form = provider_cls.credentials_form_class(obj=repo_provider)
+
+        action = kwargs.get('action', None)
+        if action == 'connect' and credentials_form:
+
+            # Validate credential form
+            if credentials_form.validate_on_submit() and credentials_form.save_to_db(repo_provider):
+                flash(_("Settings modified successfully."), level='success')
+                raise cherrypy.HTTPRedirect("")
+            if credentials_form.error_message:
+                flash(credentials_form.error_message, level='error')
+
+        else:
+
+            # Validate repo settings
+            message_body = kwargs.get('body', False)
+            if form.validate_on_submit() and form.save_to_db(repo_obj, message_body=message_body):
+                flash(_("Settings modified successfully."), level='success')
+                raise cherrypy.HTTPRedirect("")
+            if form.error_message:
+                flash(form.error_message, level='error')
+
+        return {'form': form, 'credentials_form': credentials_form, 'repo': repo_obj}
 
 
 @cherrypy.expose

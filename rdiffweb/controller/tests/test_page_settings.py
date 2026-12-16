@@ -16,24 +16,200 @@
 
 import os
 from base64 import b64encode
-from unittest.mock import ANY
+from unittest.mock import ANY, patch
 
 from parameterized import parameterized
 from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
 import rdiffweb.test
-from rdiffweb.core.model import RepoObject, UserObject
+from rdiffweb.core.model import RepoObject, RepoProvider, UserObject
+
+
+class BackupRedirectTest(rdiffweb.test.WebCase):
+    login = True
+
+    def _backup_url(self, username, repo_path):
+        # Keep path separators in repository paths while quoting other URL-special characters.
+        return f"/backup/{username}/{repo_path}"
+
+    def test_backup_page_redirects_to_safe_url(self):
+        # Given a repository whose cloud provider is connected
+        userobj = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=userobj, repopath='cloud-backup')
+        repo.provider = RepoProvider(provider='gdrive')
+        repo.provider.credentials = {'access_token': 'token', 'client_id': 'id', 'client_secret': 'secret'}
+        repo.add().commit()
+        self.assertTrue(repo.provider.is_credentials_configured)
+
+        # When trying to schedule a backup with invalid redirect.
+        self.getPage(self._backup_url(self.USERNAME, 'cloud-backup') + '?redirect=%2Fhome%2Fadmin', method='POST')
+
+        # Then user is redirected.
+        self.assertStatus(303)
+        self.assertHeaderItemValue('Location', self.baseurl + '/home/admin')
+
+    def test_backup_page_falls_back_from_external_url(self):
+        # Given a repository whose cloud provider is not connected
+        userobj = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=userobj, repopath='cloud-backup')
+        repo.provider = RepoProvider(provider='gdrive')
+        repo.add().commit()
+        self.assertFalse(repo.provider.is_credentials_configured)
+
+        # When trying to schedule a backup with invalid redirect.
+        self.getPage(
+            self._backup_url(self.USERNAME, 'cloud-backup') + '?redirect=https%3A%2F%2Fevil.example', method='POST'
+        )
+
+        # Then an error is raised.
+        self.assertStatus(405)
+        self.assertInBody('Invalid redirect URL.')
 
 
 class SettingsTest(rdiffweb.test.WebCase):
     login = True
+    default_config = {'gdrive-client-id': 'test-client-id', 'gdrive-client-secret': 'test-client-secret'}
 
     def test_page(self):
         self.getPage("/settings/" + self.USERNAME + "/" + self.REPO)
         self.assertInBody("Inactivity Period")
         self.assertStatus(200)
+
+    def test_cloud_repo_settings_selenium(self):
+        # Given a cloud repository with no connection yet
+        user = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=user, repopath='cloud-browser')
+        repo.provider = RepoProvider(provider='gdrive')
+        repo.add().commit()
+
+        with self.selenium() as driver:
+            # When opening settings and the connect modal
+            driver.get(f'{self.baseurl}/settings/{self.USERNAME}/cloud-browser')
+            self.assertIn('Connect your Google Drive', driver.page_source)
+            self.assertIn('Minarca requests read-only access to your files and shared drives.', driver.page_source)
+            connect_button = driver.find_element('css selector', '#open-connect-btn')
+            ActionChains(driver).scroll_to_element(connect_button).perform()
+            connect_button.click()
+            modal = driver.find_element('css selector', '#rdw-provider-connect-modal')
+            self.assertIn('Continue to Google Drive', modal.text)
+            self.assertNotIn('Client ID', modal.text)
+            self.assertNotIn('Client Secret', modal.text)
+            close_button = driver.find_element('css selector', '#rdw-provider-connect-modal [data-bs-dismiss="modal"]')
+            ActionChains(driver).scroll_to_element(close_button).perform()
+            close_button.click()
+
+            # Then the browser reports no client-side errors
+            self.assertFalse(driver.get_log('browser'))
+
+    def test_cloud_repo_creation_selenium(self):
+        # Given Google Drive dependencies are available
+        if RepoProvider.PROVIDERS['gdrive'].missing_dependencies():
+            self.skipTest('required Google Drive dependencies are missing')
+
+        # Given an authenticated user viewing the repository overview
+        with self.selenium() as driver:
+            driver.get(f'{self.baseurl}/home/{self.USERNAME}')
+
+            # When creating a Google Drive repository
+            add_button = driver.find_element('css selector', '#rdw-btn-add-repo')
+            ActionChains(driver).scroll_to_element(add_button).perform()
+            add_button.click()
+            modal = driver.find_element('css selector', '#rdw-add-repo-modal')
+            modal.find_element('css selector', 'input[name="repopath"]').send_keys('new-drive')
+            provider_choice = modal.find_element('css selector', 'input[name="provider"][value="gdrive"]')
+            provider_choice.click()
+            self.assertTrue(provider_choice.is_selected())
+            self.assertIn('<svg xmlns="http://www.w3.org/2000/svg"', modal.get_attribute('innerHTML'))
+            submit_button = modal.find_element('css selector', 'button[type="submit"]')
+            ActionChains(driver).scroll_to_element(submit_button).perform()
+            submit_button.click()
+            WebDriverWait(driver, 10).until(EC.url_contains('/settings/'))
+
+            # Then the new repository opens its disconnected provider settings
+            self.assertIn('/settings/admin/new-drive', driver.current_url)
+            self.assertIn('Connect your Google Drive', driver.page_source)
+            self.assertFalse(driver.get_log('browser'))
+
+    def test_new_cloud_repo_settings_page(self):
+        # Given a newly created cloud repository without provider credentials
+        user = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=user, repopath='cloud-backup')
+        repo.provider = RepoProvider(provider='gdrive')
+        repo.add().commit()
+
+        # When opening its settings page
+        self.getPage(f"/settings/{self.USERNAME}/cloud-backup")
+
+        # Then the page presents the provider configuration
+        self.assertStatus(200)
+        self.assertInBody('Google Drive')
+
+    def test_cloud_repo_settings_shows_missing_dependencies_banner(self):
+        # Given a repository using a provider whose dependencies are checked on this system
+        user = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=user, repopath='cloud-imap')
+        repo.provider = RepoProvider(provider='imap')
+        repo.add().commit()
+        missing = repo.provider.missing_dependencies
+
+        # When opening its settings page
+        self.getPage(f"/settings/{self.USERNAME}/cloud-imap")
+
+        # Then the page is displayed, with a banner detailing the missing dependencies only when some are missing
+        self.assertStatus(200)
+        if missing:
+            self.assertInBody('Some dependencies are missing for this integration:')
+            self.assertInBody(missing[0].replace('\'', '&#39;'))
+        else:
+            self.assertNotInBody('Some dependencies are missing for this integration')
+
+    def test_cloud_settings_form_and_team_drive_javascript_selenium(self):
+        # Given a connected Drive repository with an available Team Drive
+        user = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=user, repopath='cloud-options')
+        repo.provider = RepoProvider(provider='gdrive')
+        repo.provider.credentials = {'access_token': 'token', 'client_id': 'id', 'client_secret': 'secret'}
+        repo.add().commit()
+
+        # When Google returns an available Team Drive
+        with patch(
+            'rdiffweb.core.model.provider._gdrive.GoogleDriveProvider.get_team_drive',
+            return_value=[('team-id', 'Team')],
+        ):
+            with self.selenium() as driver:
+                # When opening settings, the Team Drive selector is hidden for My Drive
+                driver.get(f'{self.baseurl}/settings/{self.USERNAME}/cloud-options')
+                drive_type = driver.find_element(By.CSS_SELECTOR, 'input[name="provider-drive_type"][value="my"]')
+                team_drive = driver.find_element(By.CSS_SELECTOR, 'select[name="provider-team_drive"]')
+                self.assertEqual(
+                    'provider-drive_type',
+                    driver.execute_script("return document.querySelector('[data-showif-field]').dataset.showifField"),
+                )
+                # Then both widget choices display their descriptions
+                self.assertTrue(drive_type.is_selected())
+                self.assertIn('Files stored in your personal Google Drive.', driver.page_source)
+                self.assertIn('Files stored in a shared Team Drive.', driver.page_source)
+                # When choosing Team Drive, the dependent selector becomes available
+                team_option = driver.find_element(By.CSS_SELECTOR, 'input[name="provider-drive_type"][value="team"]')
+                team_option.click()
+                WebDriverWait(driver, 5).until(
+                    lambda _driver: team_drive.is_displayed() and not team_drive.get_attribute('disabled')
+                )
+                # When switching back to My Drive, the dependent selector is disabled again
+                drive_type.click()
+                WebDriverWait(driver, 5).until(lambda _driver: team_drive.get_attribute('disabled'))
+                WebDriverWait(driver, 5).until(lambda _driver: not team_drive.is_displayed())
+                # When choosing Team Drive again, its available drive is selectable
+                team_option.click()
+                WebDriverWait(driver, 5).until(
+                    lambda _driver: team_drive.is_displayed() and not team_drive.get_attribute('disabled')
+                )
+                self.assertEqual(['Team'], [option.text for option in Select(team_drive).options])
+                # Then no client-side JavaScript errors are reported
+                self.assertFalse(driver.get_log('browser'))
 
     @parameterized.expand(
         [

@@ -21,12 +21,80 @@ import cherrypy
 from cherrypy_foundation.flash import flash
 from cherrypy_foundation.tools.i18n import gettext_lazy as _
 from cherrypy_foundation.url import url_for
+from wtforms.fields import RadioField, StringField
+from wtforms.validators import Length, Regexp, ValidationError
 
+from rdiffweb.controller.formdb import DbForm
+from rdiffweb.controller.widgets import SelectMultipleWidget
 from rdiffweb.core.librdiff import RdiffTime
-from rdiffweb.core.model import DiskUsage, RepoObject, UserObject
+from rdiffweb.core.model import DiskUsage, RepoObject, RepoProvider, UserObject
+from rdiffweb.core.model._repo_provider import missing_dependencies_message
 
 # Define the logger
 logger = logging.getLogger(__name__)
+
+
+_REPOSITORY_NAME_PATTERN = "^[a-zA-Z0-9][a-zA-Z0-9\\-\\.]*$"
+
+
+class NewRepoForm(DbForm):
+    """
+    Form used to create cloud provider repo.
+    """
+
+    def __init__(self, userobj, **kwargs):
+        super().__init__(**kwargs)
+        self.userobj = userobj
+        # Providers with missing dependencies are displayed but disabled.
+        providers = RepoProvider.list_providers()
+        self.provider.choices = [
+            (
+                p['name'],
+                p['display_name'],
+                {
+                    'icon': p['icon'],
+                    'description': p['description'],
+                    'disabled': not p['available'],
+                    'title': missing_dependencies_message(p['missing']) if not p['available'] else '',
+                },
+            )
+            for p in providers
+        ]
+        if not self.provider.data:
+            available = [p['name'] for p in providers if p['available']]
+            self.provider.data = available[0] if available else None
+
+    repopath = StringField(
+        _('Backup name'),
+        description=_('Choose a unique name. It cannot be changed after creation.'),
+        validators=[
+            Length(max=256, message=_('Fullname too long.')),
+            Regexp(
+                _REPOSITORY_NAME_PATTERN,
+                message=_('Repository name must contain only letters, numbers, dashes (-), and dots (.)'),
+            ),
+        ],
+    )
+    provider = RadioField(
+        _('Provider'),
+        choices=[],
+        widget=SelectMultipleWidget(),
+    )
+
+    def validate_provider(self, field):
+        if field.data not in RepoProvider.PROVIDERS:
+            raise ValidationError(_('Invalid provider.'))
+        missing = RepoProvider.PROVIDERS[field.data].missing_dependencies()
+        if missing:
+            raise ValidationError(missing_dependencies_message(missing))
+
+    def validate_repopath(self, field):
+        if RepoObject.query.filter_by(userid=self.userobj.id, repopath=field.data).first():
+            raise ValidationError(_('A repository with this name already exists.'))
+
+    def populate_obj(self, repo):
+        # Associate a repo provider
+        repo.provider = RepoProvider(provider=self.provider.data)
 
 
 @cherrypy.popargs('username')
@@ -43,8 +111,10 @@ class HomePage:
             raise cherrypy.HTTPError(403)
 
     @cherrypy.expose
+    @cherrypy.tools.allow(methods=['GET', 'POST'])
+    @cherrypy.tools.ratelimit(methods=['POST'])
     @cherrypy.tools.jinja2(template="home.html")
-    def default(self, username=None):
+    def default(self, username=None, **kwargs):
         """
         Shows repositories of current user
         """
@@ -54,6 +124,17 @@ class HomePage:
             raise cherrypy.HTTPRedirect(currentuser.username)
 
         userobj = self._get_user(username)
+
+        form = NewRepoForm(userobj=userobj)
+        if form.is_submitted() and form.validate():
+            repo = RepoObject(user=userobj, repopath=form.repopath.data)
+            cherrypy.db.session.add(repo)
+            if form.save_to_db(repo):
+                flash(_('Cloud backup repository created. Complete the connection settings to enable backups.'))
+                raise cherrypy.HTTPRedirect(url_for('settings', repo))
+        # Form is invalid -> redirect to the form
+        if form.error_message:
+            flash(form.error_message, level='error')
 
         # Refresh user repo
         if userobj.refresh_repos():
@@ -74,12 +155,16 @@ class HomePage:
         activity_start = RdiffTime() - timedelta(days=30)
 
         return {
+            "form": form,
             "userobj": userobj,
             "repo_objs": repo_objs,
             "total_repo": len(repo_objs),
             "total_ok": status_counts["ok"],
             "total_broken": status_counts["broken"],
+            "total_degraded": status_counts["degraded"],
             "total_overdue": status_counts["overdue"],
+            "total_inactive": status_counts["inactive"],
+            "total_incomplete": status_counts["incomplete"],
             "total_interrupted": status_counts["interrupted"],
             "total_in_progress": status_counts["in_progress"],
             # Errors

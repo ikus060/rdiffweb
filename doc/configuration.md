@@ -131,11 +131,46 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 
     pip install psycopg2-binary
 
+## Configure service and security options
+
+| Option | Description | Example |
+| --- | --- | --- |
+| umask | Sets the process file-creation mask in octal. If unset, the parent process umask is used. | 0022 |
+| ssl-certificate | Path to a TLS certificate for CherryPy HTTPS. A reverse proxy is generally preferred. | /etc/ssl/certs/rdiffweb.pem |
+| ssl-private-key | Path to the matching TLS private key. | /etc/ssl/private/rdiffweb.key |
+| user | Run the server as this user or numeric UID. Changing user requires starting as root; otherwise the process continues as the original user. | rdiffweb |
+| group | Run the server with this group or numeric GID. Changing group requires starting as root. | rdiffweb |
+
+## Configure cloud-provider backups
+
+| Option | Description | Example |
+| --- | --- | --- |
+| encryption-key | Hex key (16, 24, or 32 decoded bytes) or absolute path to a file containing it. Required for cloud-provider credentials. | /etc/rdiffweb/encryption.key |
+| provider-runner-time | Daily time to run cloud-provider backups. | 03:00 |
+| gdrive-client-id / gdrive-client-secret | OAuth client credentials for Google Drive. | Set by your Google OAuth application |
+| gmail-client-id / gmail-client-secret | OAuth client credentials for Gmail. | Set by your Google OAuth application |
+| outlook-client-id / outlook-client-secret | OAuth client credentials for Outlook / Microsoft 365. | Set by your Microsoft application |
+| onedrive-client-id / onedrive-client-secret | OAuth client credentials for OneDrive. | Set by your Microsoft application |
+
+Keep OAuth client secrets private. The integration-specific OAuth options are used only by their corresponding cloud provider.
+
 ## Configure disk usage analysis
 
 | Option | Description | Example |
 | --- | --- | --- |
 | disk-usage-time | Daily time to analyze disk usage. Defaults to `02:00`. Set to `none` or leave blank in the configuration file to disable scheduled and initial disk-usage scans. | 02:00 or none |
+
+## Configure IMAP server allowlist
+
+The generic IMAP provider allows users to configure a server endpoint. For security, this provider is disabled unless `imap-allowed-servers` is configured. The option accepts comma- or whitespace-separated exact hostnames, IP addresses, and CIDR ranges. Wildcards and hostname suffix matching are not supported.
+
+```ini
+imap-allowed-servers=imap.example.com, 203.0.113.25, 10.20.0.0/16
+```
+
+The configured server hostname must exactly match a hostname entry. Before credentials are tested and again before each backup starts, Rdiffweb resolves the hostname and checks all returned addresses. Non-public addresses (including private, loopback, and link-local addresses) require an explicitly allowed IP address or CIDR range. If any answer is disallowed or resolution fails, the connection is rejected.
+
+This is a preflight check: the IMAP client and backup subprocess resolve the hostname themselves after the check, so DNS could change between validation and connection. Use outbound firewall rules or equivalent network controls when a strict destination guarantee is required. Gmail and Outlook use their fixed service endpoints and are not gated by this generic IMAP allowlist.
 
 ## Configure LDAP Authentication
 
@@ -357,7 +392,11 @@ need. Most likely, you will want to make it closer to your business brand.
 | brand-link-color | define a CSS color to be used for link. | #eeffee |
 | brand-btn-fg-color | define a CSS color to use for the button text. Default to white if undefined | #ffffff |
 | brand-btn-bg-color | define a CSS color to use for the background of the button. Default to `link-color` if undefined | #eeeeff |
+| brand-btn-rounded | Define whether buttons should have rounded corners. | true |
+| brand-navbar-color | Define the CSS color used for the navigation bar background. | #383e45 |
+| brand-font-family | Define the main CSS font family. | Roboto |
 | brand-btn-radius | activate or deactivate the rounded corners of the buttons | 0 |
+| default-theme | Selects the initial color theme: `default`, `blue`, `orange`, or `custom`. | blue |
 
 ## Configure SSH Key management
 
@@ -378,13 +417,13 @@ To support this feature, Rdiffweb schedule a job to clean-up the repositories in
 
 ## Configure temporary folder location
 
-To restore file or folder, Rdiffweb needs a temporary directory to create the file to be downloaded. By default, Rdiffweb will use your default temporary folder defined using environment variable `TMPDIR`, `TEMP` or `TMP`. If none of these environment variables are defined, Rdiffweb fallback to use `/tmp`.
+When restoring a file or folder, Rdiffweb uses a temporary directory to prepare the download. By default, it uses the system temporary directory (usually `/tmp`).
 
-If you want to enforce a different location for the temporary directory, you may define the option `tempdir` with a different value. Take note, this directory must be created with the right ownership and permissions to allow Rdiffweb to use it. Also make sure enough disk space is available. Usually, a 32GiB is enough.
+Set `tempdir` to use another directory. The directory must exist and be writable by the Rdiffweb process, and should have enough free space for the files being restored.
 
-| Parameter | Description | Example |
+| Option | Description | Example |
 | --- | --- | --- |
-| tempdir | alternate temporary folder to be used when restoring files. Might be useful if the default location has limited disk space| /tmp/rdiffweb/ |
+| tempdir | Alternate temporary folder used when restoring files. Defaults to the system temporary directory. | /var/tmp/rdiffweb |
 
 ## Configure repository lookup depthness
 

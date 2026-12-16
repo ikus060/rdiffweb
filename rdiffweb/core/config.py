@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import argparse
 import grp
+import ipaddress
 import logging
 import os
 import pwd
@@ -146,6 +147,35 @@ def _optional_time(value):
     if not value or value.lower() == 'none':
         return None
     return _time(value)
+
+
+def _imap_allowed_servers(value):
+    """Parse exact IMAP hostnames, IP addresses, and CIDR ranges."""
+    if not value.strip():
+        return []
+    entries = re.split(r'[,\s]+', value.strip())
+    parsed = []
+    for entry in entries:
+        try:
+            network = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            hostname = entry.rstrip('.').lower()
+            labels = hostname.split('.')
+            if re.fullmatch(r'[0-9.]+', hostname):
+                raise argparse.ArgumentTypeError(f'invalid IP address or network: {entry}')
+            if (
+                len(hostname) > 253
+                or not labels
+                or any(
+                    not label or len(label) > 63 or not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?', label)
+                    for label in labels
+                )
+            ):
+                raise argparse.ArgumentTypeError(f'invalid IMAP allowed server: {entry}')
+            parsed.append(hostname)
+        else:
+            parsed.append(str(network))
+    return parsed
 
 
 def _encryption_key(value):
@@ -894,15 +924,58 @@ def get_parser():
         default=None,
     )
 
+    # Generic IMAP provider options
+    parser.add_argument(
+        '--imap-allowed-servers',
+        metavar='HOST[,HOST|CIDR...]',
+        type=_imap_allowed_servers,
+        default=[],
+        help='Comma- or space-separated exact IMAP hostnames, IP addresses, and CIDR ranges. The IMAP provider is disabled when empty.',
+    )
+
     # Google Drive options
     parser.add_argument(
-        '--drive-client-id',
+        '--gdrive-client-id',
         help='OAuth client ID for Google Drive backups.',
         default='',
     )
     parser.add_argument(
-        '--drive-client-secret',
+        '--gdrive-client-secret',
         help='OAuth client secret for Google Drive backups.',
+        default='',
+    )
+
+    # Gmail and Outlook OAuth options
+    parser.add_argument(
+        '--gmail-client-id',
+        help='OAuth client ID for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--gmail-client-secret',
+        help='OAuth client secret for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-id',
+        help='OAuth client ID for Outlook backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-secret',
+        help='OAuth client secret for Outlook backups.',
+        default='',
+    )
+
+    # OneDrive OAuth options
+    parser.add_argument(
+        '--onedrive-client-id',
+        help='OAuth client ID for OneDrive backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--onedrive-client-secret',
+        help='OAuth client secret for OneDrive backups.',
         default='',
     )
 

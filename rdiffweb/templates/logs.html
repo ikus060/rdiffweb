@@ -10,6 +10,9 @@
       <a class="btn {% if file=='restore.log' %}btn-secondary{% endif %}"
          aria-current="page"
          href="{{ url_for('logs', repo, file='restore.log') }}">{% trans %}Restore log{% endtrans %}</a>
+      <a class="btn {% if file=='provider.log' %}btn-secondary{% endif %}"
+         aria-current="page"
+         href="{{ url_for('logs', repo, file='provider.log') }}">{% trans %}Provider log{% endtrans %}</a>
       <RdwDateSelector :class="{{ 'btn-secondary' if date else '' }}"
                        :title="{{ _("Error logs") }}"
                        :url_args="{{ ['logs', repo] }}"

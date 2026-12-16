@@ -1,6 +1,17 @@
 {# def value #}
 {# css cf/vendor/bootstrap-icons/bootstrap-icons.css #}
-{%- set icon_table = {"user": "bi-person-fill", "repo": "bi-archive", "log": "bi-journal-text"} -%}
-{# djlint:off #}
+{%- if value and value.startswith('<path') -%}
+  <svg xmlns="http://www.w3.org/2000/svg"
+       width="24"
+       height="24"
+       viewBox="0 0 24 24"
+       fill="#000000"
+       {{ attrs.render(class="rdw-icon") }}>
+    {{ value | safe }}
+  </svg>
+{%- else -%}
+  {%- set icon_table = {"user": "bi-person-fill", "repo": "bi-archive", "log": "bi-journal-text"} -%}
+  {# djlint:off #}
 <i {{ attrs.render(class="bi " + icon_table.get(value, value) ) }} aria-hidden="true"></i>
-{# djlint:on #}
+  {# djlint:on #}
+{%- endif -%}

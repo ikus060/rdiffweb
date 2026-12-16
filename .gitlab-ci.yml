@@ -83,7 +83,7 @@ test:
   before_script:
     - *apt-extra-source
     - apt-get -yq update
-    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap
+    - apt-get install -yq rdiff-backup bubblewrap rdiffmount-gdrive rdiffmount-imap
 
 selenium:
   <<: *tox
@@ -94,8 +94,9 @@ selenium:
     PYTEST_SPLITS: $CI_NODE_TOTAL
     PYTEST_GROUP: $CI_NODE_INDEX
   before_script:
+    - *apt-extra-source
     - apt update
-    - apt -y --no-install-recommends install xvfb xauth chromium-driver rdiff-backup bubblewrap
+    - apt -y --no-install-recommends install xvfb xauth chromium-driver rdiff-backup rdiffmount-gdrive rdiffmount-imap bubblewrap
   artifacts:
     paths:
       - coverage-*.xml

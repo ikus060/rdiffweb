@@ -724,6 +724,15 @@ class BackupLogEntry(LogEntry):
         return None
 
 
+class ProviderLogEntry(LogEntry):
+    PREFIX = b'provider.'
+    SUFFIXES = [b'.log']
+
+    @staticmethod
+    def on_date_error(e):
+        return None
+
+
 class MetadataKeys:
     """
     Provide a view on metadata dict keys. See MetadataDict#keys()
@@ -852,6 +861,13 @@ class RdiffRepo(object):
         Return the location of the backup log.
         """
         return BackupLogEntry(self, b'backup.log')
+
+    @property
+    def provider_log(self):
+        """
+        Return the location of the provider log.
+        """
+        return ProviderLogEntry(self, b'provider.log')
 
     def delete_path(self, path):
         """
