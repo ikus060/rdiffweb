@@ -15,6 +15,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import os
+import shutil
+from pathlib import Path
 from unittest.case import skipIf
 
 import cherrypy
@@ -124,6 +126,31 @@ class DeleteRepoTest(rdiffweb.test.WebCase):
             msg = Message.query.filter(Message.body.ilike("Deletion of file path '%' completed successfully.")).one()
             self.assertEqual(f"Deletion of file path '{expected_audit_log}' completed successfully.", msg.body)
             self.assertEqual('', msg.author_username)
+
+    @skipIf(rdiff_backup_version() < (2, 0, 1), "rdiff-backup-delete is available since 2.0.1")
+    def test_delete_other_repository_through_symlink(self):
+        # Given a symlink in a maintainer's repository pointing to another repository
+        victim_root = Path(self.testcases).parent / 'victim'
+        victim_root.mkdir()
+        victim_repo = victim_root / 'testcases'
+        shutil.copytree(Path(self.testcases) / self.REPO, victim_repo, symlinks=True)
+        self.addCleanup(shutil.rmtree, victim_root, ignore_errors=True)
+        os.symlink(victim_root, Path(self.testcases) / self.REPO / 'pivot')
+
+        maintainer = UserObject.add_user('maintainer', 'password')
+        maintainer.user_root = self.testcases
+        maintainer.role = UserObject.MAINTAINER_ROLE
+        maintainer.refresh_repos()
+        maintainer.commit()
+        self._login('maintainer', 'password')
+
+        # When submitting the delete request for the repository below the symlink
+        self._delete('maintainer', f'{self.REPO}/pivot/testcases', 'testcases')
+        # Then access is denied and the victim repository remains intact
+        self.assertStatus(403)
+        cherrypy.scheduler.wait_for_jobs()
+        self.assertTrue((victim_repo / 'rdiff-backup-data').is_dir())
+        self.assertTrue((victim_repo / 'Revisions' / 'Data').is_file())
 
     def test_delete_repo(self):
         """

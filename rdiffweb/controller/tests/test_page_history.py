@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import os
+import shutil
 from pathlib import Path
 
 import cherrypy
@@ -35,6 +36,19 @@ class HistoryPageTest(rdiffweb.test.WebCase):
             url += "?limit=%s" % limit
         self.getPage(url)
         self.assertStatus('200 OK')
+
+    def test_history_through_symlink_to_another_repository(self):
+        # Given a symlink in the authenticated user's repository pointing to another repository
+        victim_root = Path(self.testcases).parent / 'victim'
+        victim_root.mkdir()
+        shutil.copytree(Path(self.testcases) / self.REPO, victim_root / 'testcases', symlinks=True)
+        self.addCleanup(shutil.rmtree, victim_root, ignore_errors=True)
+        os.symlink(victim_root, Path(self.testcases) / self.REPO / 'pivot')
+
+        # When requesting history for a path below the symlink
+        self.getPage(f'/history/{self.USERNAME}/{self.REPO}/pivot/testcases/Revisions/Data')
+        # Then the request is denied
+        self.assertStatus(403)
 
     def test_history_path_traversal(self):
         # Given a user with single repo

@@ -56,11 +56,17 @@ LANG = "en_US." + STDOUT_ENCODING
 def _is_child_of(child, parent):
     """
     Return True if the child is relative to parent path or False.
-    This method is string-based.
+    Resolve symlinks before checking the path boundary.
     """
-    child = os.path.normpath(child)
-    parent = os.path.normpath(parent)
-    return child == parent or child.startswith(parent.rstrip(b'/') + b'/')
+    child = os.path.realpath(child)
+    parent = os.path.realpath(parent)
+    try:
+        relative_path = os.path.relpath(child, parent)
+    except ValueError:
+        # Paths on different drives cannot share a parent.
+        return False
+    parent_path = os.pardir.encode()
+    return relative_path != parent_path and not relative_path.startswith(parent_path + os.sep.encode())
 
 
 def rdiff_backup_version():
@@ -950,7 +956,7 @@ class RdiffRepo(object):
         if relative_path.startswith(RDIFF_BACKUP_DATA):
             raise DoesNotExistError(path)
         increment_path = os.path.normpath(os.path.join(self._increment_path, relative_path))
-        if not full_path.startswith(self.full_path) or not increment_path.startswith(self.full_path):
+        if not _is_child_of(full_path, self.full_path) or not _is_child_of(increment_path, self.full_path):
             raise AccessDeniedError('%s make reference outside the repository' % self._decode(path))
 
         # Get list of all increments and existing file and folder
@@ -1006,8 +1012,8 @@ class RdiffRepo(object):
         """Return a new instance of DirEntry to represent the given path."""
         # Compute increment directory location.
         assert isinstance(path, bytes)
-        full_path = os.path.join(self.full_path, path.strip(b'/'))
-        increment_path = os.path.dirname(os.path.join(self._increment_path, path.strip(b'/')))
+        full_path = os.path.normpath(os.path.join(self.full_path, path.strip(b'/')))
+        increment_path = os.path.normpath(os.path.dirname(os.path.join(self._increment_path, path.strip(b'/'))))
         if not _is_child_of(full_path, self.full_path) or not _is_child_of(increment_path, self.full_path):
             raise AccessDeniedError('%s make reference outside the repository' % self._decode(path))
         relative_path = os.path.relpath(full_path, self.full_path)

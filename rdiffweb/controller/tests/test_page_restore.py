@@ -15,9 +15,12 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import io
+import os
+import shutil
 import tarfile
 import unittest
 import zipfile
+from pathlib import Path
 
 import rdiffweb.test
 from rdiffweb.controller.page_restore import _content_disposition
@@ -142,6 +145,19 @@ class RestoreTest(rdiffweb.test.WebCase):
         self.assertEqual('admin', msg.author_username)
         self.assertTrue(msg.author_id)
         self.assertTrue(msg.ip_address)
+
+    def test_restore_through_symlink_to_another_repository(self):
+        # Given a symlink in the authenticated user's repository pointing to another repository
+        victim_root = Path(self.testcases).parent / 'victim'
+        victim_root.mkdir()
+        shutil.copytree(Path(self.testcases) / self.REPO, victim_root / 'testcases', symlinks=True)
+        os.symlink(victim_root, Path(self.testcases) / self.REPO / 'pivot')
+        self.addCleanup(shutil.rmtree, victim_root, ignore_errors=True)
+
+        # When requesting a file restore below the symlink
+        self.getPage(f'/restore/{self.USERNAME}/{self.REPO}/pivot/testcases/Revisions/Data?date=1415221507&raw=1')
+        # Then the request is denied
+        self.assertStatus(403)
 
     def test_broken_link(self):
         # Given a a broken symlink

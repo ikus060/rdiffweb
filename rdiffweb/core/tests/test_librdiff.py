@@ -417,6 +417,20 @@ class RdiffRepoTest(unittest.TestCase):
             self.assertEqual(file_size, dir_entry.file_size)
             self.assertEqual([RdiffTime(t) for t in change_dates], list(dir_entry.change_dates))
 
+    def test_fstat_through_symlink_outside_repo(self):
+        # Given a symlink in the repository pointing to another repository
+        victim_repo = os.path.join(os.fsencode(self.temp_dir), b'victim')
+        victim_file = os.path.join(victim_repo, b'laptop', b'Documents', b'taxes.txt')
+        os.makedirs(os.path.dirname(victim_file))
+        with open(victim_file, 'wb') as f:
+            f.write(b'secret')
+        os.symlink(victim_repo, os.path.join(self.testcases_dir, b'pivot'))
+
+        # When requesting a file below that symlink
+        # Then access outside the repository is denied
+        with self.assertRaises(AccessDeniedError):
+            self.repo.fstat(b'pivot/laptop/Documents/taxes.txt')
+
     def test_fstat_outside_repo(self):
         with self.assertRaises(AccessDeniedError):
             self.repo.fstat(b"../")

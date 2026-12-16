@@ -15,6 +15,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import os
+import shutil
+from pathlib import Path
 
 from cherrypy_foundation.url import url_for
 from parameterized import parameterized
@@ -141,6 +143,19 @@ class BrowsePageTest(rdiffweb.test.WebCase):
             text = driver.find_element('css selector', ".rdw-table").text
             for value in expected_in_body:
                 self.assertIn(value, text)
+
+    def test_browse_through_symlink_to_another_repository(self):
+        # Given a symlink in the repository pointing to another repository
+        victim_root = Path(self.testcases).parent / 'victim'
+        victim_root.mkdir()
+        shutil.copytree(Path(self.testcases) / self.REPO, victim_root / 'testcases', symlinks=True)
+        self.addCleanup(shutil.rmtree, victim_root, ignore_errors=True)
+        os.symlink(victim_root, Path(self.testcases) / self.REPO / 'pivot')
+
+        # When browsing a path below the symlink
+        self.getPage(url_for('browse', self.USERNAME, self.REPO, 'pivot/testcases/'))
+        # Then the request is denied
+        self.assertStatus(403)
 
     def test_invalid_repo(self):
         """

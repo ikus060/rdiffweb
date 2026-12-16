@@ -171,4 +171,4 @@ class RestorePage:
         # Stream the data.
         return _file_generator(fileobj)
 
-    _raw._cp_config = {"response.stream": True}
+    _raw._cp_config.update({"response.stream": True})
