@@ -21,19 +21,13 @@ from datetime import timezone
 import cherrypy
 from cherrypy_foundation.flash import flash
 from cherrypy_foundation.tools.i18n import gettext_lazy as _
-from wtforms.fields import DateTimeField, HiddenField, SelectMultipleField, StringField
+from wtforms.fields import DateTimeLocalField, HiddenField, SelectMultipleField, StringField
 from wtforms.validators import DataRequired, Length, Optional, Regexp
+from wtforms.widgets import DateInput
 
 from rdiffweb.controller.formdb import DbForm
 from rdiffweb.controller.widgets import SelectMultipleWidget
 from rdiffweb.core.model import Token
-
-try:
-    # wtform>=3
-    from wtforms.widgets import DateInput
-except ImportError:
-    # wtform<3
-    from wtforms.widgets.html5 import DateInput
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +102,7 @@ class TokenForm(DbForm):
             ),
         ],
     )
-    expiration = DateTimeField(
+    expiration = DateTimeLocalField(
         _('Expiration date'),
         description=_('Leave empty to keep the token valid indefinitely.'),
         render_kw={
