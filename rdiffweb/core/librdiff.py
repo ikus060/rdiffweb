@@ -1158,8 +1158,13 @@ class RdiffRepo(object):
         assert restore_as_of, "restore_as_of must be defined"
         assert kind in ['tar', 'tar.bz2', 'tar.gz', 'tbz2', 'tgz', 'zip', 'raw', None]
 
-        # Define proper kind according to path type.
+        # A symlink is a filesystem reference, not a downloadable file. Reject
+        # both valid and broken symlinks before checking whether it is a directory.
         path_obj = self.fstat(path)
+        if os.path.islink(path_obj.full_path):
+            raise ValueError('cannot restore a symbolic link')
+
+        # Define proper kind according to path type.
         if path_obj.isdir:
             if kind == 'raw':
                 raise ValueError('raw type not supported for directory')

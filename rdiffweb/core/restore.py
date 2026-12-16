@@ -42,8 +42,8 @@ TOKEN2 = b'Processing changed file '
 CUST_EXIT_CODE = 65
 
 
-class RestoreException(Exception):
-    """Raised when restore fail."""
+class RestoreException(ValueError):
+    """Raised when restore fails or the requested entry cannot be downloaded."""
 
     pass
 
@@ -195,9 +195,9 @@ def _lookup_filename(base, path):
     Search for the given filename. This is used to mitigate encoding issue
     with rdiff-backup2. That replace invalid character.
 
-    Only return paths which resolve beneath the temporary restore directory.
-    The leaf may be a symlink (tar archives preserve symlinks), but it must not
-    resolve outside the restore directory.
+    Only return paths located beneath the temporary restore directory. The
+    parent directories must resolve inside it, but the leaf is not resolved so
+    archive formats can preserve symlinks without following their targets.
     """
     assert isinstance(base, bytes)
     assert isinstance(path, bytes)
@@ -208,13 +208,20 @@ def _lookup_filename(base, path):
     base = os.path.realpath(base)
 
     def is_within_base(candidate):
-        """Check a resolved path using component-aware path comparison."""
+        """Check path location and resolved parent without following its leaf."""
+        candidate = os.path.abspath(candidate)
+        if candidate == base:
+            return True
         try:
-            relative_path = os.path.relpath(os.path.realpath(candidate), base)
+            relative_path = os.path.relpath(candidate, base)
+            parent_path = os.path.relpath(os.path.realpath(os.path.dirname(candidate)), base)
         except ValueError:
             # Paths on different drives cannot share a parent.
             return False
-        return relative_path != b'..' and not relative_path.startswith(b'../')
+        for relative in (relative_path, parent_path):
+            if relative == b'..' or relative.startswith(b'../'):
+                return False
+        return True
 
     # Easy path, if the file encoding is ok, will find the file. Normalize
     # first, then verify containment before any filesystem lookup.
@@ -367,6 +374,12 @@ def _restore(rdiff_backup, path, restore_as_of, kind, encoding, dest, env={}, se
             if not fullpath:
                 logger.debug('error: file not found %r' % value)
                 continue
+
+            # A raw restore streams file contents, so it cannot represent a
+            # symlink. Reject it before writing the success header to the client.
+            if kind == 'raw' and os.path.islink(fullpath):
+                logger.warning('cannot restore symbolic link as raw file: %r', value)
+                raise RestoreException('Cannot restore a symbolic link as a file')
 
             # Add the file to the archive.
             logger.debug('adding %s' % fullpath.decode('utf-8', 'replace'))

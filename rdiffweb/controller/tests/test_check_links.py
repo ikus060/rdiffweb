@@ -32,6 +32,8 @@ class CheckLinkTest(rdiffweb.test.WebCase):
         '.*/restore/admin/testcases/BrokenSymlink.*',
         '.*/browse/admin/testcases/BrokenSymlink.*',
         '.*/history/admin/testcases/BrokenSymlink.*',
+        '.*/restore/admin/testcases/SymlinkToSubdirectory.*',
+        '.*/restore/admin/testcases/Subdirectory/LoopSymlink.*',
         'https://www.ikus-soft.com/.*',
         'https://rdiffweb.org/.*',
         '.*js',

@@ -370,6 +370,14 @@ class RestoreTest(rdiffweb.test.WebCase):
         finally:
             os.remove(filename)
 
+    def test_restore_pipe_single_symlink(self):
+        # Given a symlink
+        path = os.path.join(self.path, b'BrokenSymlink')
+        # When trying to restore the symlink
+        # Then an error is raised.
+        with self.assertRaises(RestoreException):
+            pipe_restore(self.rdiff_backup, path, restore_as_of=1477434528, encoding='utf-8', kind='raw')
+
     def test_restore_pipe_single_file(self):
         # Given a single file
         path = os.path.join(self.path, b'Revisions/Data')

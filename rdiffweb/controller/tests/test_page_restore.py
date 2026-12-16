@@ -176,13 +176,19 @@ class RestoreTest(rdiffweb.test.WebCase):
         self.assertStatus(403)
         self.assertNotInBody('outside repository file')
 
-    def test_broken_link(self):
-        # Given a a broken symlink
-        # When trying to retore the broken link
+    def test_broken_symlink(self):
+        # Given a broken symlink
+        # When trying to restore the symlink
         self._restore(self.USERNAME, self.REPO, "BrokenSymlink", "1477434528", False)
-        self.assertStatus(200)
-        self.assertHeader('Content-Type', 'application/octet-stream')
-        self.assertBody('')
+        # Then the request is rejected because symlinks cannot be downloaded.
+        self.assertStatus(400)
+
+    def test_symlink(self):
+        # Given a valid symlink to a directory
+        # When trying to restore the symlink
+        self._restore(self.USERNAME, self.REPO, "SymlinkToSubdirectory", "1477434528", False)
+        # Then the request is rejected rather than restoring the target directory.
+        self.assertStatus(400)
 
     def test_with_quoted_vs_unquoted_path(self):
         """
