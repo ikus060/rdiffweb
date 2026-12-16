@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [7.2.3](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.3) - 2026-12-16
+
+<small>[Compare with 7.2.2](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.2...7.2.3)</small>
+
+### Fixed
+
+- librdiff: fix unquoting logic and avoid restore paths escaping repositories ([aae3ef5](https://gitlab.com/ikus-soft/rdiffweb/commit/aae3ef5f9f89294afa60ba68207a62ab4a78e9ec) by Patrik Dufresne).
+
+### Misc
+
+- restore: reject symbolic links to prevent unsafe downloads ([8c8ca43](https://gitlab.com/ikus-soft/rdiffweb/commit/8c8ca43d143b4e5e8aea04654ff5f2c24d085b62) by Patrik Dufresne).
+- restore: prevent paths escaping the restore directory ([a4de248](https://gitlab.com/ikus-soft/rdiffweb/commit/a4de248e3d0e0aa0790468aecd585ac09d663b2e) by Patrik Dufresne).
+- librdiff: block repository access through symlinks #402 ([6e0ac8d](https://gitlab.com/ikus-soft/rdiffweb/commit/6e0ac8df134bfea7810cfd0bb1b92dba93b83f94) by Patrik Dufresne).
+
 ## [7.2.2](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.2) - 2026-11-29
 
 <small>[Compare with 7.2.1](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.1...7.2.2)</small>

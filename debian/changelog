@@ -1,3 +1,12 @@
+rdiffweb (7.2.3-1) unstable; urgency=medium
+
+  * librdiff: block repository access through symlinks #402
+  * librdiff: fix unquoting logic and avoid restore paths escaping repositories
+  * restore: prevent paths escaping the restore directory
+  * restore: reject symbolic links to prevent unsafe downloads
+
+ -- Patrik Dufresne <patrik@ikus-soft.com>  Wed, 16 Dec 2026 16:33:41 -0500
+
 rdiffweb (7.2.2-1) unstable; urgency=medium
 
   * model: fix postgresql timezone by forcing UTC on connect #397
