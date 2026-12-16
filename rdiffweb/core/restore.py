@@ -194,21 +194,53 @@ def _lookup_filename(base, path):
     """
     Search for the given filename. This is used to mitigate encoding issue
     with rdiff-backup2. That replace invalid character.
+
+    Only return paths which resolve beneath the temporary restore directory.
+    The leaf may be a symlink (tar archives preserve symlinks), but it must not
+    resolve outside the restore directory.
     """
     assert isinstance(base, bytes)
     assert isinstance(path, bytes)
-    # Easy path, if the file encoding is ok, will find the file.
+    if os.path.isabs(path):
+        logger.warning('rejecting absolute path reported by rdiff-backup: %r', path)
+        return None, None
+
+    base = os.path.realpath(base)
+
+    def is_within_base(candidate):
+        """Check a resolved path using component-aware path comparison."""
+        try:
+            relative_path = os.path.relpath(os.path.realpath(candidate), base)
+        except ValueError:
+            # Paths on different drives cannot share a parent.
+            return False
+        return relative_path != b'..' and not relative_path.startswith(b'../')
+
+    # Easy path, if the file encoding is ok, will find the file. Normalize
+    # first, then verify containment before any filesystem lookup.
     fullpath = os.path.normpath(os.path.join(base, path))
+    if not is_within_base(fullpath):
+        logger.warning('rejecting path reported by rdiff-backup outside restore directory: %r', path)
+        return None, None
     if os.path.lexists(fullpath):
-        return fullpath, path
-    # Otherwise, Search the for a matching filename.
-    dirname = os.path.dirname(os.path.join(base, path))
+        return fullpath, os.path.relpath(fullpath, base)
+
+    # Otherwise, search the parent directory for a matching filename. Its
+    # resolved location must remain inside the restore directory before listing.
+    dirname = os.path.dirname(fullpath)
+    if not is_within_base(dirname):
+        logger.warning('rejecting path reported by rdiff-backup with parent outside restore directory: %r', path)
+        return None, None
     basename = os.path.basename(path)
     for file in os.listdir(dirname):
         if basename == file.decode('utf-8', 'replace').encode('utf-8', 'replace'):
             fullpath = os.path.join(dirname, file)
+            if not is_within_base(fullpath):
+                logger.warning('rejecting matched path reported by rdiff-backup outside restore directory: %r', path)
+                return None, None
             arcname = os.path.relpath(fullpath, base)
             return fullpath, arcname
+    logger.warning('unable to find restored path reported by rdiff-backup: %r', path)
     return None, None
 
 

@@ -23,7 +23,7 @@ from zipfile import ZipFile
 
 import rdiffweb.test
 from rdiffweb.core.librdiff import find_rdiff_backup
-from rdiffweb.core.restore import RestoreException, _restore, pipe_restore
+from rdiffweb.core.restore import RestoreException, _lookup_filename, _restore, pipe_restore
 
 EXPECTED = {}
 EXPECTED["이루마 YIRUMA - River Flows in You.mp3"] = 3636731
@@ -57,6 +57,49 @@ TAR_EXPECTED["BrokenSymlink"] = 0
 TAR_EXPECTED["Subdirectory/LoopSymlink"] = 0
 TAR_EXPECTED["SymlinkToSubdirectory"] = 0
 TAR_EXPECTED["Fichier avec non asci char \udcc9velyne M\udce8re.txt"] = 18
+
+
+class LookupFilenameTest(unittest.TestCase):
+    def test_rejects_absolute_path_outside_base(self):
+        with tempfile.TemporaryDirectory(prefix='rdiffweb_restore_lookup_') as root:
+            base = os.fsencode(os.path.join(root, 'restore'))
+            outside = os.fsencode(os.path.join(root, 'outside'))
+            os.mkdir(base)
+            with open(outside, 'wb') as stream:
+                stream.write(b'outside')
+
+            self.assertEqual((None, None), _lookup_filename(base, outside))
+
+    def test_rejects_relative_path_outside_base(self):
+        with tempfile.TemporaryDirectory(prefix='rdiffweb_restore_lookup_') as root:
+            base = os.fsencode(os.path.join(root, 'restore'))
+            outside = os.fsencode(os.path.join(root, 'outside'))
+            os.mkdir(base)
+            with open(outside, 'wb') as stream:
+                stream.write(b'outside')
+
+            self.assertEqual((None, None), _lookup_filename(base, b'../outside'))
+
+    def test_rejects_path_through_symlinked_parent_outside_base(self):
+        with tempfile.TemporaryDirectory(prefix='rdiffweb_restore_lookup_') as root:
+            base = os.fsencode(os.path.join(root, 'restore'))
+            outside = os.fsencode(os.path.join(root, 'outside'))
+            os.mkdir(base)
+            os.mkdir(outside)
+            with open(os.path.join(outside, b'file'), 'wb') as stream:
+                stream.write(b'outside')
+            os.symlink(outside, os.path.join(base, b'redirect'))
+
+            self.assertEqual((None, None), _lookup_filename(base, b'redirect/file'))
+
+    def test_returns_relative_archive_name_for_valid_file(self):
+        with tempfile.TemporaryDirectory(prefix='rdiffweb_restore_lookup_') as root:
+            base = os.fsencode(os.path.join(root, 'restore'))
+            os.mkdir(base)
+            with open(os.path.join(base, b'file'), 'wb') as stream:
+                stream.write(b'inside')
+
+            self.assertEqual((os.path.join(base, b'file'), b'file'), _lookup_filename(base, b'file'))
 
 
 class RestoreTest(rdiffweb.test.WebCase):
