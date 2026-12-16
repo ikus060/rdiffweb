@@ -17,7 +17,8 @@ import datetime
 
 import cherrypy
 from cherrypy.process.plugins import SimplePlugin
-from sqlalchemy import Column, ForeignKey, Integer, String, event
+from cherrypy_foundation.tools.i18n import gettext_lazy as _
+from sqlalchemy import Column, ForeignKey, Integer, PrimaryKeyConstraint, String, event
 from sqlalchemy.orm import Session, relationship
 from sqlalchemy.sql import func
 
@@ -32,6 +33,14 @@ class Token(Base):
     TOKEN_NAME_REGEX = r'^[a-zA-Z0-9][a-zA-Z0-9\s\-_.@]*$'
 
     __tablename__ = 'tokens'
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            'Name',
+            'UserID',
+            name='tokens_pkey',
+            info={'error_message': _("Duplicate token name.")},
+        ),
+    )
     name = Column('Name', String, nullable=False, default="", primary_key=True)
     userid = Column('UserID', Integer, ForeignKey("users.UserID"), nullable=False, primary_key=True)
     user = relationship('UserObject', back_populates="tokens", lazy=True)
