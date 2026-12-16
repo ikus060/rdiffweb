@@ -91,6 +91,9 @@ class WebCase(helper.CPWebCase):
         # Disable rate-limit for testing.
         if 'rate-limit' not in cls.default_config:
             cls.default_config['rate-limit'] = -1
+        # Most web tests exercise cloud-provider credentials, so configure a test-only key.
+        if 'encryption-key' not in cls.default_config:
+            cls.default_config['encryption-key'] = '0123456789abcdef0123456789abcdef'
         cfg = cls.app_class.parse_args(
             args=[], config_file_contents='\n'.join('%s=%s' % (k, v) for k, v in cls.default_config.items())
         )
