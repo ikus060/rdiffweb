@@ -28,7 +28,7 @@ from sqlalchemy import and_, case, event, or_, orm
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Session, relationship, validates
 
-from rdiffweb.core.librdiff import AccessDeniedError, DoesNotExistError, RdiffRepo, unquote
+from rdiffweb.core.librdiff import AccessDeniedError, DoesNotExistError, RdiffRepo
 
 from ._callbacks import add_post_commit_tasks
 from ._message import AUDIT_IGNORE, Message, MessageMixin
@@ -51,12 +51,13 @@ def delete_repo_path(repoid, path):
     # Make sure to start from a clean session.
     cherrypy.db.clear_sessions()
     repoobj = None
+    display_name = 'none'
     try:
         repoobj = RepoObject.query.filter(RepoObject.id == repoid).one()
+        display_name = repoobj.get_logical_path(path)
         # Delete data on disk.
         repoobj.delete_path(path)
         # Log success
-        display_name = repoobj._decode(unquote(path))
         repoobj.add_message(
             Message(
                 body=_("Deletion of file path '%s' completed successfully.") % display_name, type=Message.TYPE_EVENT
@@ -67,7 +68,6 @@ def delete_repo_path(repoid, path):
         cherrypy.db.clear_sessions()
         # Log failure
         if repoobj is not None:
-            display_name = repoobj._decode(unquote(path))
             repoobj.add_message(
                 Message(body=_("Deletion of file path '%s' failed: %s") % (display_name, e), type=Message.TYPE_EVENT)
             )
@@ -292,7 +292,7 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
     def schedule_delete_path(self, path):
         """Schedule deletion of the repository"""
         # Log event in database before scheduling.
-        display_name = self._decode(unquote(path))
+        display_name = self.get_logical_path(path)
         self.add_message(
             Message(body=_("Deletion of file path '%s' has been scheduled.") % display_name, type=Message.TYPE_EVENT)
         )
@@ -316,7 +316,7 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
 
     def restore(self, path, *args, **kwargs):
         # Log activity
-        display_name = self._decode(unquote(path))
+        display_name = self.get_logical_path(path)
         self.add_message(Message(body=_("Restore file path %s") % display_name, type=Message.TYPE_EVENT))
         self.commit()
         #

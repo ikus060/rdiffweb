@@ -24,6 +24,7 @@ import time
 import unittest
 from inspect import isclass
 from unittest.case import skipIf
+from unittest.mock import patch
 
 import pytz
 from parameterized import parameterized
@@ -37,8 +38,8 @@ from rdiffweb.core.librdiff import (
     RdiffRepo,
     RdiffTime,
     SessionStatisticsEntry,
+    _unquote,
     rdiff_backup_version,
-    unquote,
 )
 
 
@@ -115,12 +116,13 @@ class RdiffDirEntryTest(unittest.TestCase):
         )
 
     def test_display_name(self):
-        """Check if display name is unquoted and unicode."""
+        """Check display name decoding respects repository mapping metadata."""
         entry = RdiffDirEntry(self.repo, b'my_dir', True, [])
         self.assertEqual('my_dir', entry.display_name)
 
+        # The mock repository has no chars_to_quote file, so escapes are literal.
         entry = RdiffDirEntry(self.repo, b'my;090dir', True, [])
-        self.assertEqual('myZdir', entry.display_name)
+        self.assertEqual('my;090dir', entry.display_name)
 
     def test_file_size(self):
         # Given a dir increment
@@ -579,8 +581,51 @@ class RdiffRepoTest(unittest.TestCase):
         data = stream.read()
         self.assertTrue(data.startswith(expected_startswith))
 
+    def test_restore_rejects_path_escaping_after_rdiff_unquote(self):
+        # Given a real in-repository directory named ';046;046', which rdiff-backup
+        # unquotes to '..' when restoring.
+        quoted_dir = os.path.join(self.testcases_dir, b';046;046')
+        os.makedirs(quoted_dir)
+        with open(os.path.join(quoted_dir, b'secret'), 'wb') as f:
+            f.write(b'owned repository file')
+
+        # When restoring the file below that directory.
+        with patch('rdiffweb.core.librdiff.pipe_restore') as pipe_restore:
+            # Then access is denied before rdiff-backup is executed with the escaped path.
+            with self.assertRaises(AccessDeniedError):
+                self.repo.restore(b';046;046/secret', 1454448640, kind='raw')
+        pipe_restore.assert_not_called()
+
+    def test_restore_keeps_literal_escape_when_repository_mapping_disabled(self):
+        # Given a repository with no filename mapping and a literal escape-like name.
+        repo_path = os.path.join(self.temp_dir, 'broker-repo')
+        repo = RdiffRepo(repo_path, encoding='utf-8')
+        literal_dir = os.path.join(os.fsencode(repo_path), b';046;046')
+        os.makedirs(literal_dir)
+        with open(os.path.join(literal_dir, b'secret'), 'wb') as f:
+            f.write(b'owned repository file')
+
+        # When restoring the file, rdiff-backup receives its literal disk path.
+        with patch('rdiffweb.core.librdiff.pipe_restore') as pipe_restore:
+            repo.restore(b';046;046/secret', 1454448640, kind='raw')
+
+        # Then the path remains inside the repository and is not unquoted.
+        self.assertEqual(
+            os.path.join(os.fsencode(repo_path), b';046;046/secret'), pipe_restore.call_args.kwargs['path']
+        )
+
     def test_unquote(self):
-        self.assertEqual(b'Char ;090 to quote', unquote(b'Char ;059090 to quote'))
+        self.assertEqual(b'Char ;090 to quote', _unquote(b'Char ;059090 to quote'))
+
+    def test_display_name_unquotes_only_when_repository_mapping_enabled(self):
+        # Given a repository with filename mapping enabled and one without it.
+        broker_repo = RdiffRepo(os.path.join(self.temp_dir, 'broker-repo'), encoding='utf-8')
+        self.assertTrue(self.repo.quoting_enabled)
+        self.assertFalse(broker_repo.quoting_enabled)
+
+        # Then ;NNN is decoded only for the mapped repository.
+        self.assertEqual('Char ;090 to quote', self.repo.get_display_name(b'Char ;059090 to quote'))
+        self.assertEqual('Char ;059090 to quote', broker_repo.get_display_name(b'Char ;059090 to quote'))
 
     def test_error_log_range(self):
         logs = self.repo.error_log[0:1]

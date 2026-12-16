@@ -110,9 +110,8 @@ def find_rdiff_backup_delete():
     return os.fsencode(cmd)
 
 
-def unquote(name):
+def _unquote(name):
     """Remove quote from the given name."""
-    assert isinstance(name, bytes)
 
     # This function just gives back the original text if it can decode it
     def unquoted_char(match):
@@ -349,7 +348,7 @@ class RdiffDirEntry(object):
         try:
             stats = self._repo.file_statistics[date]
             # File stats uses unquoted name.
-            unquote_path = unquote(self.path)
+            unquote_path = self._repo.unquote_path(self.path)
             return stats.get_source_size(unquote_path)
         except Exception:
             logger.warning("cannot find file statistic [%s]", self.last_change_date, exc_info=1)
@@ -412,7 +411,8 @@ class AbstractEntry:
         parts = filename_without_suffix.rsplit(b'.', 1)
         if len(parts) != 2:
             return onerror(ValueError(''))
-        date_string = unquote(parts[1]).decode('ascii')
+        # For dates, unquote all the time.
+        date_string = _unquote(parts[1]).decode('ascii')
         try:
             return RdiffTime(date_string)
         except Exception as e:
@@ -476,9 +476,7 @@ class IncrementEntry(AbstractEntry):
     ]
 
     def __init__(self, name):
-        """Default constructor for an increment entry. User must provide the
-        repository directory and an entry name. The entry name correspond
-        to an error_log.* filename."""
+        """Create an increment entry from its rdiff-backup filename."""
         self.name, self.date, self.suffix = IncrementEntry._split(name)
 
     @property
@@ -505,7 +503,7 @@ class IncrementEntry(AbstractEntry):
         # Parse date and raise error on failure
         filename_without_suffix = filename[: -len(suffix)]
         name, date_string = filename_without_suffix.rsplit(b'.', 1)
-        date_string = unquote(date_string).decode('ascii')
+        date_string = _unquote(date_string).decode('ascii')
         date = RdiffTime(date_string)
         return (name, date, suffix)
 
@@ -907,6 +905,25 @@ class RdiffRepo(object):
         return self._encoding.decode(value, errors)[0]
 
     @cached_property
+    def quoting_enabled(self):
+        """Whether rdiff-backup filename quoting is enabled for this repository."""
+        try:
+            with open(os.path.join(self._data_path, b'chars_to_quote'), 'rb') as f:
+                return bool(f.read())
+        except FileNotFoundError:
+            # Older/invalid repositories without this file are unquoted.
+            return False
+
+    def unquote_path(self, path):
+        """
+        Decode an rdiff-backup path only when chars_to_quote is not empty.
+        """
+        assert isinstance(path, bytes)
+        if not self.quoting_enabled:
+            return path
+        return _unquote(path)
+
+    @cached_property
     def _entries(self):
         """
         List content of rdiff-backup-data.
@@ -1080,11 +1097,24 @@ class RdiffRepo(object):
         assert isinstance(path, bytes)
         path = path.strip(b'/')
         if path in [b'.', b'']:
-            # For repository the directory base name
-            return self._decode(unquote(os.path.basename(self.full_path)))
+            # The repository root itself is not a mapped filename.
+            return self._decode(os.path.basename(self.full_path))
         else:
             # For path, we use the dir name
-            return self._decode(unquote(os.path.basename(path)))
+            return self._decode(self.unquote_path(os.path.basename(path)))
+
+    def get_logical_path(self, path):
+        """
+        Return proper logical path (unquoted as unicode).
+        """
+        assert isinstance(path, bytes)
+        path = path.strip(b'/')
+        if path in [b'.', b'']:
+            # The repository root itself is not a mapped filename.
+            return self._decode(self.full_path)
+        else:
+            # For path, we use the dir name
+            return self._decode(self.unquote_path(path))
 
     def remove_older(self, remove_older_than):
         """
@@ -1155,10 +1185,17 @@ class RdiffRepo(object):
         if os.environ.get('TMPDIR'):
             env['TMPDIR'] = os.environ['TMPDIR']
 
+        # Validate the exact path passed to rdiff-backup after applying the
+        # repository's filename mapping. This must happen after unquoting,
+        # because a mapped component such as ';046;046' decodes to '../'.
+        restore_path = os.path.join(self.full_path, self.unquote_path(path_obj.path))
+        if not _is_child_of(restore_path, self.full_path):
+            raise AccessDeniedError('%s make reference outside the repository' % self._decode(path))
+
         # Execute the restore process and pipe the result.
         fileobj = pipe_restore(
             rdiff_backup,
-            path=os.path.join(self.full_path, unquote(path_obj.path)),
+            path=restore_path,
             restore_as_of=restore_as_of,
             kind=kind,
             encoding=self._encoding.name,

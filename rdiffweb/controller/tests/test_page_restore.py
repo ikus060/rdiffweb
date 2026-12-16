@@ -159,6 +159,23 @@ class RestoreTest(rdiffweb.test.WebCase):
         # Then the request is denied
         self.assertStatus(403)
 
+    def test_restore_rejects_path_escaping_after_rdiff_unquote(self):
+        # Given a file stored below a directory named ';046;046' in the user's repository
+        quoted_dir = os.path.join(self.testcases, self.REPO, ';046;046')
+        os.makedirs(quoted_dir)
+        with open(os.path.join(quoted_dir, 'secret'), 'wb') as f:
+            f.write(b'owned repository file')
+        # And a file outside the repository, at the location '../secret' once unquoted.
+        with open(os.path.join(self.testcases, 'secret'), 'wb') as f:
+            f.write(b'outside repository file')
+
+        # When requesting a file restore through the rdiff-quoted segment '%3B046%3B046'
+        self.getPage(f'/restore/{self.USERNAME}/{self.REPO}/%3B046%3B046/secret?date=1454448640&raw=1')
+
+        # Then the request is denied and the file outside the repository is not returned
+        self.assertStatus(403)
+        self.assertNotInBody('outside repository file')
+
     def test_broken_link(self):
         # Given a a broken symlink
         # When trying to retore the broken link
