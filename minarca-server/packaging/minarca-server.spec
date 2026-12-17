@@ -105,6 +105,7 @@ debbuild(
         ('/opt/minarca-server/share/minarca.ico', join(minarca_server_pkg, 'minarca.ico')),
         ('/opt/minarca-server/share/minarca_logo.svg', join(minarca_server_pkg, 'minarca_logo.svg')),
         ('/opt/minarca-server', join(DISTPATH, 'minarca-server')),
+        ('/usr/lib/tmpfiles.d/minarca-server.conf', join(SPECPATH, 'minarca-server.tmpfiles')),
         ('/usr/share/man/man1/minarca-server.1', join(SPECPATH, 'minarca-server.1')),
     ],
     description=pkg_info['Summary'],
