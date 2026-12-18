@@ -379,7 +379,7 @@ class RdiffwebApp(Application):
 
         # Register login-bg
         self.root.login_bg = staticfile(
-            cfg.login_bg if cfg.login_bg else importlib.resources.files('rdiffweb') / 'static/login-bg.png',
+            cfg.login_bg if cfg.login_bg else importlib.resources.files('rdiffweb') / 'static/login-bg.jpg',
             doc="Return static `login-bg` image file.",
         )
 
