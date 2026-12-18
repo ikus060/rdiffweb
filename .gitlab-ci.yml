@@ -238,8 +238,6 @@ package:deb:
     # Build debian binary package ".deb"
     - dpkg-buildpackage -b
     - popd
-    - apt -y --no-install-recommends install lintian
-    - lintian --pedantic --display-level ">=pedantic" --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --suppress-tags unused-override,malformed-override,renamed-tag,${LINTIAN_SUPRESS_TAGS} --allow-root *.deb ./dist/*.dsc
     - mkdir -p ./dist/${DIST}
     - mv *.deb ./dist/${DIST}/
   artifacts:
@@ -258,6 +256,16 @@ package:minarca-server:deb:
     paths:
     - "./dist/*_amd64.deb"
     expire_in: 1 day
+
+lintian:deb:
+  stage: test-package
+  image: buildpack-deps:$BUILD_DIST
+  needs:
+    - package:dsc
+    - package:deb
+  script:
+    - apt -y --no-install-recommends install lintian
+    - lintian --debug --pedantic --display-level ">=pedantic" --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --allow-root ./dist/$BUILD_DIST/*.deb ./dist/*.dsc
 
 test-package:deb:
   stage: test-package
