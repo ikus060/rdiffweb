@@ -219,7 +219,7 @@ package:deb:
   stage: package
   needs: 
     - package:dsc
-  image: buildpack-deps:$BUILD_DIST
+  image: buildpack-deps:$DIST
   variables:
     GIT_STRATEGY: none  # GitLab runner will NOT clone/fetch repo
   parallel:
