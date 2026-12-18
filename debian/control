@@ -45,7 +45,7 @@ Build-Depends:
  xauth <!nocheck>,
  xvfb <!nocheck>,
 Rules-Requires-Root: no
-Standards-Version: 4.7.0
+Standards-Version: 4.7.2
 Homepage: https://rdiffweb.org
 Vcs-Git: https://gitlab.com/ikus-soft/rdiffweb.git
 Vcs-Browser: https://gitlab.com/ikus-soft/rdiffweb
