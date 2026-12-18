@@ -29,6 +29,24 @@ class TestParseArg(unittest.TestCase):
         args = parse_args(['--serverport', '8081'])
         self.assertEqual(args.server_port, 8081)
 
+    def test_disk_usage_time_default(self):
+        self.assertEqual('02:00', parse_args([]).disk_usage_time)
+
+    def test_disk_usage_time_accepts_valid_time(self):
+        self.assertEqual('04:30', parse_args(['--disk-usage-time', '04:30']).disk_usage_time)
+
+    def test_disk_usage_time_none_disables_schedule(self):
+        self.assertIsNone(parse_args(['--disk-usage-time', 'none']).disk_usage_time)
+        self.assertIsNone(parse_args(['--disk-usage-time', 'NONE']).disk_usage_time)
+
+    def test_disk_usage_time_blank_config_disables_schedule(self):
+        args = parse_args([], config_file_contents='disk-usage-time=')
+        self.assertIsNone(args.disk_usage_time)
+
+    def test_disk_usage_time_rejects_invalid_value(self):
+        with self.assertRaises(SystemExit):
+            parse_args(['--disk-usage-time', '25:00'])
+
     def test_encryption_key_is_optional(self):
         self.assertIsNone(parse_args([]).encryption_key)
 
