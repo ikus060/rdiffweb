@@ -1,2 +1,0 @@
-# Ignore excluded files in d/copyright
-extend-diff-ignore = "extras"
