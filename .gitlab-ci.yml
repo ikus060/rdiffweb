@@ -265,7 +265,7 @@ lintian:deb:
     - package:deb
   script:
     - apt -U -y --no-install-recommends install lintian
-    - lintian --pedantic --display-level ">=pedantic" --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --allow-root ./dist/$BUILD_DIST/*.deb ./dist/*.dsc
+    - lintian --pedantic --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --allow-root ./dist/$BUILD_DIST/*.deb ./dist/*.dsc
 
 test-package:deb:
   stage: test-package
