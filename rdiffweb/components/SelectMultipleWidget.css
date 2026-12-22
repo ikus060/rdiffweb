@@ -1,4 +1,13 @@
+.rdw-select-multiple-widget label {
+  transition: background-color .15s ease-in-out, border-color .15s ease-in-out;
+}
+
 .rdw-select-multiple-widget label:has(input:checked) {
   background-color: var(--bs-primary-bg-subtle);
   border-color: var(--bs-primary) !important;
+}
+
+.rdw-select-multiple-widget label:focus-within {
+  outline: .2rem solid var(--bs-primary-border-subtle);
+  outline-offset: 1px;
 }

@@ -17,6 +17,7 @@
 from unittest.mock import ANY, MagicMock
 
 import cherrypy
+from selenium.webdriver.common.by import By
 
 import rdiffweb.test
 from rdiffweb.core.model import UserObject
@@ -40,6 +41,30 @@ class PagePrefNotificationTest(rdiffweb.test.WebCase):
         # Then the page is returned successfully
         self.assertStatus(200)
         self.assertInBody("Notification")
+        self.assertInBody('name="report_time_range"')
+        self.assertInBody('type="radio"')
+
+    def test_report_range_radio_widget_selenium(self):
+        # Given a user opening notification preferences in a browser
+        with self.selenium() as driver:
+            # When the page loads
+            driver.get(f'{self.baseurl}/prefs/notification')
+            choices = driver.find_elements(By.CSS_SELECTOR, 'input[type="radio"][name="report_time_range"]')
+            # Then the report frequency choices render as radio inputs
+            self.assertEqual(4, len(choices))
+            self.assertEqual(
+                '0',
+                driver.find_element(By.CSS_SELECTOR, 'input[name="report_time_range"][value="0"]').get_attribute(
+                    'value'
+                ),
+            )
+            # When selecting a different report frequency
+            choices[1].click()
+            # Then it replaces the previously selected choice
+            self.assertTrue(choices[1].is_selected())
+            self.assertFalse(choices[0].is_selected())
+            # Then no client-side JavaScript errors are reported
+            self.assertFalse(driver.get_log('browser'))
 
     def test_update_report_time_range(self):
         # Given a user withotu report time range
