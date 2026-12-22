@@ -85,7 +85,7 @@ test:
   before_script:
     - *apt-extra-source
     - apt-get -yq update
-    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap fuse3
+    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap
 
 selenium:
   <<: *tox
@@ -97,7 +97,7 @@ selenium:
     PYTEST_GROUP: $CI_NODE_INDEX
   before_script:
     - apt update
-    - apt -y --no-install-recommends install xvfb xauth chromium-driver rdiff-backup
+    - apt -y --no-install-recommends install xvfb xauth chromium-driver rdiff-backup bubblewrap
   artifacts:
     paths:
       - coverage-*.xml
@@ -125,7 +125,7 @@ postgresql-12:
   before_script:
     - *apt-extra-source
     - apt-get -yq update
-    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap fuse3
+    - apt-get install -yq rdiff-backup "rdiffmount-*" bubblewrap
   artifacts:
     paths:
       - coverage-*.xml

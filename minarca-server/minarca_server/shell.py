@@ -21,17 +21,8 @@ import sys
 import configargparse
 from minarca_server import __version__
 from minarca_server.config import get_parser
-from minarca_server.core.jail import run_jailed
-from tzlocal import get_localzone_name
 
-# Enforce a specific timezone when running rdiff-backup
-try:
-    TZ = get_localzone_name()
-except Exception:
-    TZ = "UTC"
-
-# Enforce a specific local and encoding when running rdiff-backup.
-LANG = 'en_US.utf-8'
+from rdiffweb.core.jail import LANG, child_env, run_jailed
 
 DEFAULT_RDIFF_BACKUP_VERSION = '2.0'
 
@@ -123,7 +114,7 @@ def main(args=None):
         if ssh_original_command in ["echo -n 1", "echo -n host is alive"]:
             subprocess.check_call(
                 ssh_original_command.split(' '),
-                env={'LANG': LANG},
+                env=child_env(LANG=LANG),
                 stdout=sys.stdout.fileno(),
                 stderr=sys.stderr.fileno(),
             )
@@ -133,7 +124,7 @@ def main(args=None):
             rdiff_backup = _find_rdiff_backup(DEFAULT_RDIFF_BACKUP_VERSION)
             subprocess.check_call(
                 [rdiff_backup, '-V'],
-                env={'LANG': LANG},
+                env=child_env(LANG=LANG),
                 stdout=sys.stdout.fileno(),
                 stderr=sys.stderr.fileno(),
             )
@@ -159,7 +150,7 @@ def main(args=None):
         # Run the server in chroot jail.
         logger.info("running command [%s] in jail [%s] for: %s", ' '.join(cmd), userroot, ssh_original_command)
         try:
-            run_jailed(cmd, path=userroot, cwd=userroot, env={'LANG': 'en_US.utf-8', 'TZ': TZ, 'HOME': userroot})
+            run_jailed(cmd, readwrite_path=userroot, cwd=userroot)
             logger.info("rdiff-backup terminated successfully")
         except PermissionError:
             logger.error("fail to create rdiff-backup jail", exc_info=1)

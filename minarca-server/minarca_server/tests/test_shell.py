@@ -103,8 +103,7 @@ class Test(unittest.TestCase):
             del os.environ["SSH_ORIGINAL_COMMAND"]
         rdiff_backup_jail_mock.assert_called_once_with(
             ['/usr/bin/rdiff-backup-test', expect_arg],
-            path='/tmp/backups/joe',
+            readwrite_path='/tmp/backups/joe',
             cwd='/tmp/backups/joe',
-            env={'LANG': 'en_US.utf-8', 'TZ': mock.ANY, 'HOME': '/tmp/backups/joe'},
         )
         find_rdiff_backup_mock.assert_called_once_with(expect_version)

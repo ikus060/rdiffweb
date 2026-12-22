@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 import cherrypy
 from cherrypy.process.plugins import SimplePlugin
 
+from rdiffweb.core.jail import child_env
 from rdiffweb.core.model import DiskUsage, RepoObject
 
 CONTEXT = 'DISKUSAGE'
@@ -80,11 +81,7 @@ class DiskUsagePlugin(SimplePlugin):
         cmd += [b'du', b'--block-size=1', path]
 
         try:
-            process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-            )
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=child_env())
         except OSError as e:
             cherrypy.log(f'failed to start du for path {path!r}: {e}', severity=logging.ERROR, context=CONTEXT)
             return

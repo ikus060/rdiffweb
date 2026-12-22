@@ -34,6 +34,7 @@ dependencies = [
     "jinjax!=0.64", # This version is broken https://github.com/jpsca/jinjax/issues/140
     "packaging",
     "psutil>=2.1.1",
+    "tzlocal",
     "zxcvbn>=4.4.27"
 ]
 dynamic = ["version"]
