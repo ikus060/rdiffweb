@@ -1,5 +1,6 @@
 image: python:3.13
 variables:
+  LINTIAN_FAIL_ON: warning
   MINARCA_DEV_REMOTE_URL: https://minarca-dev.ikus-soft.com
   MINARCA_DEV_USERNAME: admin
   MINARCA_DEV_PASSWORD: admin123
@@ -12,33 +13,6 @@ variables:
   # Disable selenium test in ubuntu - because snap chronium is not working in docker
   - DIST: [resolute, stonking]
     SELENIUM_TEST: 0
-
-.apt-extra-source: &apt-extra-source
-  - ':'
-
-check-new-series:
-  stage: .pre
-  allow_failure: true
-  image: buildpack-deps:stable
-  script:
-    # Check if the latest version is configure in this CICD pipeline
-    - apt -yU install distro-info
-    - LATEST_UBUNTU=$(ubuntu-distro-info --supported | tail -n 1)
-    - LATEST_DEBIAN=$(debian-distro-info --supported | grep -vE '(sid|experimental)' | tail -n 1)
-    - echo "Latest Ubuntu supported:$LATEST_UBUNTU"
-    - grep -qE "DIST:.*$LATEST_UBUNTU" .gitlab-ci.yml
-    - echo "Latest Debian supported:$LATEST_DEBIAN"
-    - grep -qE "DIST:.*$LATEST_DEBIAN" .gitlab-ci.yml
-
-stages:
-  - test
-  - package
-  - doc
-  - test-package
-  - sonar
-  - upload
-  - deploy
-  - e2e-test
 
 .apt-extra-source: &apt-extra-source
   - wget -O /etc/apt/keyrings/ikus-soft.asc https://www.ikus-soft.com/archive/public.key
@@ -55,9 +29,33 @@ check-new-series:
     - LATEST_UBUNTU=$(ubuntu-distro-info --supported | tail -n 1)
     - LATEST_DEBIAN=$(debian-distro-info --supported | grep -vE '(sid|experimental)' | tail -n 1)
     - echo "Latest Ubuntu supported:$LATEST_UBUNTU"
-    - grep -qE "DIST:.*$LATEST_UBUNTU" .gitlab-ci.yml
+    - grep -qE "DIST:.*$LATEST_UBUNTU" "$CI_CONFIG_PATH"
     - echo "Latest Debian supported:$LATEST_DEBIAN"
-    - grep -qE "DIST:.*$LATEST_DEBIAN" .gitlab-ci.yml
+    - grep -qE "DIST:.*$LATEST_DEBIAN" "$CI_CONFIG_PATH"
+
+stages:
+  - test
+  - package
+  - doc
+  - test-package
+  - sonar
+  - upload
+  - deploy
+  - e2e-test
+
+check-new-series:
+  stage: .pre
+  allow_failure: true
+  image: buildpack-deps:stable
+  script:
+    # Check if the latest version is configure in this CICD pipeline
+    - apt -yU install distro-info
+    - LATEST_UBUNTU=$(ubuntu-distro-info --supported | tail -n 1)
+    - LATEST_DEBIAN=$(debian-distro-info --supported | grep -vE '(sid|experimental)' | tail -n 1)
+    - echo "Latest Ubuntu supported:$LATEST_UBUNTU"
+    - grep -qE "DIST:.*$LATEST_UBUNTU" "$CI_CONFIG_PATH"
+    - echo "Latest Debian supported:$LATEST_DEBIAN"
+    - grep -qE "DIST:.*$LATEST_DEBIAN" "$CI_CONFIG_PATH"
 
 #
 # Test Stage
@@ -197,7 +195,7 @@ package:dsc:
     - apt build-dep -y --no-install-recommends -P nocheck,nodoc .
     # Update debian/changelog for intermediate build.
     - |
-      if [[ "$(dpkg-parsechangelog -S Version)" != "$(python3 -m setuptools_scm)"-* ]]; then
+      if [[ "$(python3 -m setuptools_scm)" == *+g* ]]; then
         VERSION="$(python3 -m setuptools_scm)-1"
         {
           printf '%s (%s) %s; urgency=medium\n\n' "$(dpkg-parsechangelog -S Source)" "$VERSION" "$DIST"
@@ -227,26 +225,21 @@ package:deb:
     matrix: *dist_matrix
   before_script:
     *apt-extra-source
-  script: |
-    set -x
-    set -e
-    rm -f *.deb
+  script: 
+    - rm -f *.deb
     # Install build dependencies
-    apt update
-    apt -y --no-install-recommends install lintian
-    ls -1 ./dist/*.dsc | while read -r FILE
-    do
-      rm -rf builddir
-      dpkg-source -x ${FILE} builddir/
-      pushd builddir/
-      apt build-dep -y --no-install-recommends .
-      # Build debian binary package ".deb"
-      dpkg-buildpackage -b
-      popd
-      lintian --info --display-info --pedantic *.deb ${FILE}
-      mkdir -p ./dist/${DIST}
-      mv *.deb ./dist/${DIST}/
-    done
+    - apt update
+    - rm -rf builddir
+    - dpkg-source -x ./dist/*.dsc builddir/
+    - pushd builddir/
+    - apt build-dep -y --no-install-recommends .
+    # Build debian binary package ".deb"
+    - dpkg-buildpackage -b
+    - popd
+    - apt -y --no-install-recommends install lintian
+    - lintian --pedantic --display-level ">=pedantic" --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --allow-root *.deb ./dist/*.dsc
+    - mkdir -p ./dist/${DIST}
+    - mv *.deb ./dist/${DIST}/
   artifacts:
     paths:
       - ./dist/*
