@@ -1,9 +1,15 @@
 [Unit]
 Description=Rdiffweb server
 Documentation=man:rdiffweb(1)
+After=network.target
 
 [Service]
 ExecStart=/usr/bin/rdiffweb
+# Disk-backed temp dir, created by systemd (tmpfiles.d)
+Environment=TMPDIR=/var/cache/rdiffweb/tmp
+# Wipe leftovers from a crash or reboot
+ExecStartPre=/usr/bin/find /var/cache/rdiffweb/tmp -mindepth 1 -delete
+Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target

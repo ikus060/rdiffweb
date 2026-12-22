@@ -1,9 +1,15 @@
 [Unit]
 Description=Minarca Web Server
-Documentation=https://minarca.org/
+Documentation=man:minarca-server(1)
+After=network.target
 
 [Service]
 ExecStart=/opt/minarca-server/minarca-server
+# Disk-backed temp dir, created by systemd (tmpfiles.d)
+Environment=TMPDIR=/var/cache/minarca/tmp
+# Wipe leftovers from a crash or reboot
+ExecStartPre=/usr/bin/find /var/cache/minarca/tmp -mindepth 1 -delete
+Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target

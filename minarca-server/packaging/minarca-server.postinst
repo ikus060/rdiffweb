@@ -146,3 +146,9 @@ if [ "$1" = "configure" ] || [ "$1" = "abort-upgrade" ] || [ "$1" = "abort-decon
 		deb-systemd-invoke $_dh_action 'minarca-server.service' >/dev/null || true
 	fi
 fi
+
+if [ "$1" = "configure" ] || [ "$1" = "abort-upgrade" ] || [ "$1" = "abort-deconfigure" ] || [ "$1" = "abort-remove" ] ; then
+  if [ -x "$(command -v systemd-tmpfiles)" ]; then
+    systemd-tmpfiles ${DPKG_ROOT:+--root="$DPKG_ROOT"} --create minarca-server.conf || true
+  fi
+fi
