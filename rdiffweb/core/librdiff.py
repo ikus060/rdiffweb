@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import bisect
 import encodings
+import fcntl
 import logging
 import os
 import re
@@ -724,6 +725,15 @@ class BackupLogEntry(LogEntry):
         return None
 
 
+class ProviderLogEntry(LogEntry):
+    PREFIX = b'provider.'
+    SUFFIXES = [b'.log']
+
+    @staticmethod
+    def on_date_error(e):
+        return None
+
+
 class MetadataKeys:
     """
     Provide a view on metadata dict keys. See MetadataDict#keys()
@@ -852,6 +862,13 @@ class RdiffRepo(object):
         Return the location of the backup log.
         """
         return BackupLogEntry(self, b'backup.log')
+
+    @property
+    def provider_log(self):
+        """
+        Return the location of the provider log.
+        """
+        return ProviderLogEntry(self, b'provider.log')
 
     def delete_path(self, path):
         """
@@ -1208,13 +1225,29 @@ class RdiffRepo(object):
         """
         return RestoreLogEntry(self, b'restore.log')
 
+    def _lock_state(self):
+        """
+        Return True if the lock file (API version 201) is held, False if it's free,
+        or None if the lock file doesn't exist.
+        """
+        lockfile = os.path.join(self._data_path, b'lock.yml')
+        try:
+            with open(lockfile, 'rb') as lockfd:
+                try:
+                    fcntl.flock(lockfd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return True
+                return False
+        except FileNotFoundError:
+            return None
+
     @cached_property
     def status(self):
-        """Check if a backup is in progress for the current repo."""
+        """
+        Check if a backup is in progress for the current repo.
+        """
 
-        # Read content of the file and check if pid still exists
-
-        # Make sure repoRoot is a valid rdiff-backup repository
+        # Fall back to current_mirror PID detection for repositories created with older API versions.
         for current_mirror in self.current_mirror:
             try:
                 pid = current_mirror.extract_pid()
@@ -1226,9 +1259,13 @@ class RdiffRepo(object):
                     _("Permissions denied"),
                 )
             try:
-                p = psutil.Process(pid)
-                if any('rdiff-backup' in c for c in p.cmdline()):
-                    return ('in_progress', _('A backup is currently in progress to this repository.'), _("In Progress"))
+                process = psutil.Process(pid)
+                if any('rdiff-backup' in command for command in process.cmdline()):
+                    return (
+                        'in_progress',
+                        _('A backup is currently in progress to this repository.'),
+                        _('In Progress'),
+                    )
             except psutil.NoSuchProcess:
                 logger.debug('pid [%s] does not exists', pid)
 
@@ -1236,11 +1273,19 @@ class RdiffRepo(object):
         if getattr(self, '_entries_status', False):
             return self._entries_status
 
-        # If multiple current_mirror file exists and none of them are associated to a PID, this mean the last backup was interrupted.
-        # Also, if the last backup date is undefined, this mean the first
-        # initial backup was interrupted.
-        if len(self.current_mirror) == 0:
-            return ('in_progress', _('Initial backup in progress.'), _("In Progress"))
-        elif len(self.current_mirror) > 1:
+        locked = self._lock_state()
+
+        # If current_mirror files doesn't exists.
+        count = len(self.current_mirror)
+        if count == 0:
+            # Without a current_mirror, a held lock means the initial backup is running.
+            if locked is None or locked is True:
+                return ('in_progress', _('Initial backup in progress.'), _("In Progress"))
+            return ('interrupted', _('The initial backup has not completed.'), _('Interrupted'))
+        elif count > 1:
+            # If multiple current_mirror file exists and none of them are associated to a PID, this mean the last backup was interrupted.
             return ('interrupted', _('The last backup has been interrupted.'), _("Interrupted"))
+        elif locked:
+            # Otherwise, it may be another operation, like a restore or a regression.
+            return ('in_progress', _('An operation is currently in progress on this repository.'), _('In Progress'))
         return ('ok', _('Healthy'), _('Healthy'))

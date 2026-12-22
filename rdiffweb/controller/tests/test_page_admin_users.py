@@ -755,9 +755,10 @@ class AdminTest(rdiffweb.test.WebCase):
             confirm = modal.find_element('css selector', 'input[name="confirm"]')
             confirm.send_keys('olivia')
             submit_btn = modal.find_element('css selector', 'button[type="submit"]')
+            current_url = driver.current_url
             submit_btn.click()
-            # Then page get reloaded
-            WebDriverWait(driver, 10).until(EC.staleness_of(submit_btn))
+            # Then page get redirected
+            WebDriverWait(driver, 10).until(EC.url_changes(current_url))
             # Then user get deleted
             user = UserObject.get_user('olivia')
             self.assertIsNone(user)

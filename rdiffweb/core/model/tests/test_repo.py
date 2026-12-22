@@ -17,13 +17,58 @@ from datetime import datetime, timezone
 
 import cherrypy
 from parameterized import parameterized
+from sqlalchemy import create_engine, inspect, text
 
 import rdiffweb.test
 from rdiffweb.core.librdiff import AccessDeniedError, DoesNotExistError
-from rdiffweb.core.model import RepoObject, UserObject
+from rdiffweb.core.model import RepoObject, RepoProvider, UserObject
+from rdiffweb.core.model._repo_provider import update_repo_provider_schema
 
 
 class RepoObjectTest(rdiffweb.test.WebCase):
+    def test_provider_schedule_default_and_validation(self):
+        # Given a cloud provider with its default schedule
+        user = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=user, repopath='scheduled-provider')
+        provider = RepoProvider(repo=repo, provider='gdrive').add().flush()
+        self.assertEqual(24, provider.schedule)
+
+        # When assigning supported intervals and then an unsupported interval
+        for value, expected in ((1, 1), (6, 6), (12, 12), (24, 24)):
+            provider.schedule = value
+            self.assertEqual(expected, provider.schedule)
+        # Then supported intervals are accepted and unsupported values are rejected
+        with self.assertRaises(ValueError):
+            provider.schedule = 3
+
+    def test_provider_schedule_migration_adds_daily_default(self):
+        # Given a legacy provider table without a schedule column
+        engine = create_engine('sqlite:///:memory:')
+        with engine.begin() as conn:
+            conn.execute(text('CREATE TABLE repo_providers (RepoID INTEGER PRIMARY KEY, Provider VARCHAR)'))
+            conn.execute(text("INSERT INTO repo_providers (RepoID, Provider) VALUES (1, 'gdrive')"))
+            # When applying the provider schema update
+            update_repo_provider_schema(None, conn)
+
+            # Then the schedule column is added with the daily default
+            self.assertIn('Schedule', {column['name'] for column in inspect(conn).get_columns('repo_providers')})
+            self.assertEqual(24, conn.execute(text('SELECT Schedule FROM repo_providers WHERE RepoID = 1')).scalar())
+
+    def test_provider_schedule_persists(self):
+        # Given a provider assigned a non-default schedule
+        user = UserObject.get_user(self.USERNAME)
+        repo = RepoObject(user=user, repopath='scheduled-provider')
+        repo.provider = RepoProvider(provider='gdrive', schedule=6)
+        repo.add().commit()
+        repoid = repo.id
+
+        # When reloading the provider from the database
+        cherrypy.db.clear_sessions()
+        provider = RepoProvider.query.filter_by(repoid=repoid).one()
+
+        # Then the saved schedule persists
+        self.assertEqual(6, provider.schedule)
+
     def test_update_remove_duplicates(self):
         # Given a database with duplicate path
         userobj = UserObject.get_user(self.USERNAME)

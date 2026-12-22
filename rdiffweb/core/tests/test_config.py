@@ -21,7 +21,7 @@ import unittest
 import configargparse
 from parameterized import parameterized
 
-from rdiffweb.core.config import ConfigFileParser, parse_args
+from rdiffweb.core.config import PUBLIC_CIDRS, ConfigFileParser, parse_args
 
 
 class TestParseArg(unittest.TestCase):
@@ -49,6 +49,25 @@ class TestParseArg(unittest.TestCase):
 
     def test_encryption_key_is_optional(self):
         self.assertIsNone(parse_args([]).encryption_key)
+
+    def test_imap_allowed_servers_default_is_empty(self):
+        self.assertEqual([], parse_args([]).imap_allowed_servers)
+
+    def test_imap_allowed_servers_parses_hosts_and_networks(self):
+        args = parse_args(['--imap-allowed-servers', 'imap.example.com, 192.0.2.10 10.0.0.0/8'])
+        self.assertEqual(['imap.example.com', '192.0.2.10/32', '10.0.0.0/8'], args.imap_allowed_servers)
+
+    def test_imap_allowed_servers_expands_public_shortcut(self):
+        args = parse_args(['--imap-allowed-servers', 'public, 10.0.0.0/8'])
+        self.assertEqual([*PUBLIC_CIDRS, '10.0.0.0/8'], args.imap_allowed_servers)
+
+    def test_imap_allowed_servers_accepts_public_shortcut_case_insensitively(self):
+        args = parse_args(['--imap-allowed-servers', 'PUBLIC'])
+        self.assertEqual(PUBLIC_CIDRS, args.imap_allowed_servers)
+
+    def test_imap_allowed_servers_rejects_invalid_entries(self):
+        with self.assertRaises(SystemExit):
+            parse_args(['--imap-allowed-servers', 'https://imap.example.com'])
 
     def test_encryption_key_accepts_hex_and_file(self):
         key = '0123456789abcdef0123456789abcdef'

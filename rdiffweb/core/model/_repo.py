@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import codecs
 import encodings
+import logging
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -36,6 +37,9 @@ from ._message import AUDIT_IGNORE, Message, MessageMixin
 from ._update import column_add, column_exists, index_exists
 
 Base = cherrypy.db.base
+
+
+logger = logging.getLogger(__name__)
 
 
 def case_wrapper(*whens, else_=None):
@@ -108,6 +112,56 @@ def delete_repo(repoid):
             cherrypy.db.clear_sessions()
 
 
+def _run_provider_backup_job(repoid):
+    with log_context(repoid=repoid):
+        cherrypy.db.clear_sessions()
+        try:
+            try:
+                repo_obj = (
+                    RepoObject.query.join(RepoObject.provider)
+                    .filter(
+                        RepoObject.id == repoid,
+                        RepoObject._status != RepoObject.STATUS_DELETING,
+                    )
+                    .first()
+                )
+            except Exception:
+                cherrypy.db.session.rollback()
+                logger.exception('cloud provider backup failed')
+                raise
+            if repo_obj is None:
+                error = ValueError('repository not found or is being deleted')
+                logger.error('cloud provider backup failed: %s', error)
+                raise error
+
+            with log_context(repo=repo_obj):
+                try:
+                    logger.info('starting cloud provider backup')
+
+                    if not repo_obj.provider.is_credentials_configured:
+                        raise ValueError('provider credentials not configured')
+
+                    impl = repo_obj.provider.get_provider()
+                    if impl is None:
+                        raise ValueError('cloud backup provider is not supported')
+
+                    impl.start_backup(repo_obj)
+
+                    # Token sync inside start_backup runs in an independent
+                    # transaction and clears the scoped session, which detaches
+                    # repo_obj. Reload before committing.
+                    cherrypy.db.clear_sessions()
+                    repo_obj = RepoObject.query.filter(RepoObject.id == repoid).one()
+                    repo_obj.commit()
+                    logger.info('cloud provider backup completed')
+                except Exception:
+                    cherrypy.db.session.rollback()
+                    logger.exception('cloud provider backup failed')
+                    raise
+        finally:
+            cherrypy.db.clear_sessions()
+
+
 def _split_path(path):
     """
     Split the given path into <username as str> / <path as bytes>
@@ -128,6 +182,7 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
     DEFAULT_REPO_ENCODING = codecs.lookup((sys.getfilesystemencoding() or 'utf-8').lower()).name
 
     STATUS_DELETING = 'deleting'  # Mark for deletion.
+    STATUS_INCOMPLETE = 'incomplete'  # Provider not configured
 
     __tablename__ = 'repos'
     __table_args__ = {'sqlite_autoincrement': True}
@@ -143,6 +198,15 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
     _ignore_weekday = Column('IgnoreWeekday', Integer, nullable=False, server_default="0")
     notes = Column('notes', String, nullable=False, default='', server_default='')
     _status = Column('status', String, nullable=False, default='', server_default='', info={AUDIT_IGNORE: True})
+    provider = relationship(
+        'RepoProvider',
+        back_populates='repo',
+        uselist=False,
+        cascade='all, delete-orphan',
+        passive_deletes=True,
+    )
+
+    __table_args__ = {'sqlite_autoincrement': True}
 
     @classmethod
     def get_repo(cls, name, as_user=None, refresh=False):
@@ -319,6 +383,17 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
         self.add_message(Message(body=_("Deletion of repository has been scheduled."), type=Message.TYPE_EVENT))
         self._status = RepoObject.STATUS_DELETING
         add_post_commit_tasks(self.session, 'scheduler:add_job_now', delete_repo, self.id)
+
+    def schedule_provider_backup(self):
+        """
+        Start backup in background.
+        """
+        # Check if the provider is configured.
+        if not self.provider or not self.provider.is_credentials_configured:
+            raise ValueError(_('Provider connection is incomplete.'))
+        with log_context(repo=self):
+            logger.info('scheduling cloud provider backup')
+        cherrypy.engine.publish('scheduler:add_job_now', _run_provider_backup_job, self.id)
 
     def upsert(self):
         """
@@ -520,6 +595,10 @@ class RepoObject(MessageMixin, Base, RdiffRepo):
         # Deleting takes priority
         if self._status == RepoObject.STATUS_DELETING:
             return (RepoObject.STATUS_DELETING, _("Deletion in progress..."), _('Deleting'))
+
+        # Check for incomplete configuration.
+        if self.provider and not self.provider.is_credentials_configured:
+            return (self.STATUS_INCOMPLETE, _('Cloud service settings incomplete.'), _('Incomplete'))
 
         try:
             # Get base filesystem status

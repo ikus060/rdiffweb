@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import datetime
+import fcntl
 import importlib.resources
 import os
 import shutil
@@ -527,6 +528,58 @@ class RdiffRepoTest(unittest.TestCase):
         status = self.repo.status
         self.assertEqual('ok', status[0])
         self.assertEqual('Healthy', status[1])
+
+    def test_empty_repository_without_lock_is_in_progress(self):
+        # Given an empty repository data directory without a lock file
+        repo_path = os.path.join(self.temp_dir, 'new-repo')
+        data_path = os.path.join(repo_path, 'rdiff-backup-data')
+        os.makedirs(data_path)
+        repo = RdiffRepo(repo_path, encoding='utf-8')
+
+        # Then the initial backup is reported as in_progress
+        self.assertEqual('in_progress', repo.status[0])
+
+    def test_initial_backup_lock_sets_in_progress_status(self):
+        # Given a new repository with its initial backup lock held
+        repo_path = os.path.join(self.temp_dir, 'new-repo')
+        data_path = os.path.join(repo_path, 'rdiff-backup-data')
+        os.makedirs(data_path)
+        lock_path = os.path.join(data_path, 'lock.yml')
+
+        # When checking the repository status while the lock is held
+        with open(lock_path, 'wb') as lockfd:
+            fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            repo = RdiffRepo(repo_path, encoding='utf-8')
+
+            # Then the backup is reported as running
+            self.assertEqual('in_progress', repo.status[0])
+            self.assertEqual('Initial backup in progress.', repo.status[1])
+
+    def test_repo_lock_sets_in_progress_status(self):
+        # Given a repository with its lock held
+        data_path = os.path.join(self.repo.full_path, b'rdiff-backup-data')
+        lock_path = os.path.join(data_path, b'lock.yml')
+
+        # When checking the repository status while the lock is held
+        with open(lock_path, 'wb') as lockfd:
+            fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            # Then the backup is reported as running
+            self.assertEqual('in_progress', self.repo.status[0])
+            self.assertEqual('An operation is currently in progress on this repository.', str(self.repo.status[1]))
+
+    def test_unlocked_lockfile_does_not_indicate_running(self):
+        # Given a lock file that is not held by a backup process
+        repo_path = os.path.join(self.temp_dir, 'new-repo')
+        data_path = os.path.join(repo_path, 'rdiff-backup-data')
+        os.makedirs(data_path)
+        open(os.path.join(data_path, 'lock.yml'), 'wb').close()
+
+        # When checking whether a backup is running
+        repo = RdiffRepo(repo_path, encoding='utf-8')
+
+        # Then the unlocked lock file does not indicate a running backup
+        self.assertEqual('interrupted', repo.status[0])
 
     def test_status_access_denied_current_mirror(self):
         # Skip test if running as root. Because root as access to everything.

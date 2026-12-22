@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import argparse
 import grp
+import ipaddress
 import logging
 import os
 import pwd
@@ -146,6 +147,78 @@ def _optional_time(value):
     if not value or value.lower() == 'none':
         return None
     return _time(value)
+
+
+PUBLIC_CIDRS = [
+    '1.0.0.0/8',
+    '2.0.0.0/7',
+    '4.0.0.0/6',
+    '8.0.0.0/7',
+    '11.0.0.0/8',
+    '12.0.0.0/6',
+    '16.0.0.0/4',
+    '32.0.0.0/3',
+    '64.0.0.0/3',
+    '96.0.0.0/4',
+    '112.0.0.0/5',
+    '120.0.0.0/6',
+    '124.0.0.0/7',
+    '126.0.0.0/8',
+    '128.0.0.0/3',
+    '160.0.0.0/5',
+    '168.0.0.0/6',
+    '172.0.0.0/12',
+    '172.32.0.0/11',
+    '173.0.0.0/8',
+    '174.0.0.0/7',
+    '176.0.0.0/4',
+    '192.0.0.0/9',
+    '192.128.0.0/11',
+    '192.160.0.0/13',
+    '192.169.0.0/16',
+    '192.170.0.0/15',
+    '192.172.0.0/14',
+    '192.176.0.0/12',
+    '192.192.0.0/10',
+    '193.0.0.0/8',
+    '194.0.0.0/7',
+    '196.0.0.0/6',
+    '200.0.0.0/5',
+    '208.0.0.0/4',
+    '2000::/3',
+]
+
+
+def _imap_allowed_servers(value):
+    """Parse hostnames, IP addresses, CIDR ranges, and the public-network shortcut."""
+    if not value.strip():
+        return []
+    entries = re.split(r'[,\s]+', value.strip())
+    parsed = []
+    for entry in entries:
+        if entry.lower() == 'public':
+            parsed.extend(PUBLIC_CIDRS)
+            continue
+        try:
+            network = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            hostname = entry.rstrip('.').lower()
+            labels = hostname.split('.')
+            if re.fullmatch(r'[0-9.]+', hostname):
+                raise argparse.ArgumentTypeError(f'invalid IP address or network: {entry}')
+            if (
+                len(hostname) > 253
+                or not labels
+                or any(
+                    not label or len(label) > 63 or not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?', label)
+                    for label in labels
+                )
+            ):
+                raise argparse.ArgumentTypeError(f'invalid IMAP allowed server: {entry}')
+            parsed.append(hostname)
+        else:
+            parsed.append(str(network))
+    return parsed
 
 
 def _encryption_key(value):
@@ -908,15 +981,58 @@ def get_parser():
         default=None,
     )
 
+    # Generic IMAP provider options
+    parser.add_argument(
+        '--imap-allowed-servers',
+        metavar='HOST[,HOST|CIDR|public...]',
+        type=_imap_allowed_servers,
+        default=[],
+        help="Exact hostnames, IP addresses, CIDRs, or the 'public' shortcut. Disabled when empty.",
+    )
+
     # Google Drive options
     parser.add_argument(
-        '--drive-client-id',
+        '--gdrive-client-id',
         help='OAuth client ID for Google Drive backups.',
         default='',
     )
     parser.add_argument(
-        '--drive-client-secret',
+        '--gdrive-client-secret',
         help='OAuth client secret for Google Drive backups.',
+        default='',
+    )
+
+    # Gmail and Outlook OAuth options
+    parser.add_argument(
+        '--gmail-client-id',
+        help='OAuth client ID for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--gmail-client-secret',
+        help='OAuth client secret for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-id',
+        help='OAuth client ID for Outlook backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-secret',
+        help='OAuth client secret for Outlook backups.',
+        default='',
+    )
+
+    # OneDrive OAuth options
+    parser.add_argument(
+        '--onedrive-client-id',
+        help='OAuth client ID for OneDrive backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--onedrive-client-secret',
+        help='OAuth client secret for OneDrive backups.',
         default='',
     )
 
