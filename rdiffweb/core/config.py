@@ -848,8 +848,8 @@ def get_parser():
 
     parser.add(
         '--password-score',
-        type=lambda x: max(1, min(int(x), 4)),
-        help="Minimum zxcvbn's score for password. Value from 1 to 4. Default value 2. Read more about it here: https://github.com/dropbox/zxcvbn",
+        type=lambda x: max(0, min(int(x), 4)),
+        help="Minimum zxcvbn's score for password (1-4). Set to 0 to disable strength enforcement. Default value 2. Read more about it here: https://github.com/dropbox/zxcvbn",
         default=2,
     )
 

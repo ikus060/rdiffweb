@@ -92,6 +92,14 @@ class TestParseArg(unittest.TestCase):
         self.assertEqual(100, default_args.max_ssh_keys)
         self.assertEqual(12, configured_args.max_ssh_keys)
 
+    def test_password_score_allows_zero(self):
+        # Given a score threshold of zero
+        args = parse_args(['--password-score', '0'])
+
+        # When parsing the option
+        # Then zero is preserved to disable strength enforcement
+        self.assertEqual(0, args.password_score)
+
     def test_config_file(self):
         args = parse_args([], config_file_contents='disable-ssh-keys=true')
         self.assertEqual(args.disable_ssh_keys, True)

@@ -25,6 +25,8 @@ from rdiffweb.core.model import SessionObject, UserObject
 
 
 class LoginPageTest(rdiffweb.test.WebCase):
+    default_config = {'password-max-length': 16}
+
     def setUp(self):
         super().setUp()
         self.listener = MagicMock()
@@ -194,6 +196,19 @@ class LoginPageTest(rdiffweb.test.WebCase):
         self.assertStatus('200 OK')
         self.assertInBody('This field is required.')
         # Then listener is not called
+        self.listener.user_login.assert_not_called()
+
+    def test_getpage_with_password_too_long(self):
+        # Given the configured 16-character limit and a 17-character password
+        self.assertEqual(16, cherrypy.tree.apps[''].cfg.password_max_length)
+        body = {'login': self.USERNAME, 'password': 'x' * 17}
+
+        # When submitting the login form
+        self.getPage('/login/', method='POST', body=body)
+
+        # Then validation rejects it before authentication
+        self.assertStatus('200 OK')
+        self.assertInBody('Password too long.')
         self.listener.user_login.assert_not_called()
 
     def test_getpage_with_invalid_url(self):

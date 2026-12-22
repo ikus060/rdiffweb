@@ -470,13 +470,13 @@ class AdminTest(rdiffweb.test.WebCase):
         self.assertIsNotNone(UserObject.get_user('newuser'))
 
     def test_change_password_with_too_short(self):
-        self._edit_user(self.USERNAME, password='short')
-        self.assertInBody("Password must have between 8 and 128 characters.")
+        self._edit_user(self.USERNAME, password='s')
+        self.assertInBody("Password must have between 2 and 128 characters.")
 
     def test_change_password_with_too_long(self):
         new_password = 'a' * 129
         self._edit_user(self.USERNAME, password=new_password)
-        self.assertInBody("Password must have between 8 and 128 characters.")
+        self.assertInBody("Password must have between 2 and 128 characters.")
 
     def test_change_admin_password(self):
         # Given rdiffweb is configured with admin-password option

@@ -66,8 +66,14 @@ class LoginForm(CherryForm):
             self.password.render_kw = {**self.password.render_kw, "autofocus": True}
         else:
             self.login.render_kw = {**self.login.render_kw, "autofocus": True}
-        # Update place holder based on application config
+        # Update validation and placeholder based on application config
         cfg = cherrypy.tree.apps[''].cfg
+        # Replace the per-instance list; appending mutates the class-level WTForms validator list.
+        self.password.validators = [
+            *self.password.validators,
+            Length(max=cfg.password_max_length, message=_('Password too long.')),
+            Length(min=cfg.password_min_length, message=_('Password too short.')),
+        ]
         self.login.label.text = _('Username or Email') if cfg.login_with_email else _('Username')
         # Add a tooltip on remember me to include session timeout.
         persistent_timeout = cherrypy.config.get('tools.sessions_timeout.persistent_timeout', 0)
