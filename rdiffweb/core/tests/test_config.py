@@ -82,6 +82,16 @@ class TestParseArg(unittest.TestCase):
         self.assertEqual(100, default_args.max_access_tokens)
         self.assertEqual(12, configured_args.max_access_tokens)
 
+    def test_max_ssh_keys_config(self):
+        # Given the default and a configured SSH-key limit
+        default_args = parse_args([])
+        configured_args = parse_args(['--max-ssh-keys', '12'])
+
+        # When reading the configuration values
+        # Then the default is 100 and the option overrides it
+        self.assertEqual(100, default_args.max_ssh_keys)
+        self.assertEqual(12, configured_args.max_ssh_keys)
+
     def test_config_file(self):
         args = parse_args([], config_file_contents='disable-ssh-keys=true')
         self.assertEqual(args.disable_ssh_keys, True)

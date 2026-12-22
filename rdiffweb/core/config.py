@@ -819,6 +819,13 @@ def get_parser():
     )
 
     parser.add(
+        '--max-ssh-keys',
+        type=int,
+        help='Maximum number of SSH keys allowed per user.',
+        default=100,
+    )
+
+    parser.add(
         '--max-access-tokens',
         type=int,
         help='Maximum number of access tokens allowed per user.',

@@ -346,8 +346,14 @@ need. Most likely, you will want to make it closer to your business brand.
 
 Rdiffweb allows users to manage their SSH Keys by adding and removing them using the web interface. This feature may be disabled with `disable-ssh-keys`.
 
-When this feature is enabled, adding or removing an SSH Key from the web interface.
-Updates, the `${user_root}/.ssh/authorized_keys` file if the file already exists.
+When this feature is enabled, adding or removing an SSH Key from the web interface
+updates the `${user_root}/.ssh/authorized_keys` file if the file already exists.
+
+The number of keys allowed for each user is configurable. The default maximum is 100.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| max-ssh-keys | Maximum number of SSH keys allowed per user | 100 |
 
 ## Configure repositories clean-up job
 
