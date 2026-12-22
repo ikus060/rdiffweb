@@ -34,6 +34,7 @@ from packaging.version import InvalidVersion, Version
 from sqlalchemy import func, or_
 
 from rdiffweb.core.librdiff import RdiffTime
+from rdiffweb.core.logging import log_context
 from rdiffweb.core.model import Message, RepoObject, UserObject
 
 CONTEXT = 'NOTIFICATION'
@@ -344,45 +345,45 @@ class NotificationPlugin(SimplePlugin):
         cherrypy.log('Running notification job', context=CONTEXT, severity=logging.INFO)
         # For Each user with an email.
         for userobj in UserObject.query.filter(UserObject.email != ''):
-            try:
-                # Identify failed, overdue or inactive repo.
-                repo_objs = [
-                    r
-                    for r in userobj.repo_objs
-                    if r.status[0] in ['failed', 'overdue', 'inactive'] or r.is_overdue() or r.is_inactive()
-                ]
-                # Send email if required
-                if repo_objs:
-                    self._queue_mail(
-                        userobj,
-                        template="email_notification.html",
-                        repo_objs=repo_objs,
-                    )
-                # Send email if required
-                if userobj.disk_usage_threshold:
-                    # Check user's disk usage
-                    disk_usage = userobj.disk_usage
-                    disk_quota = userobj.disk_quota
-                    used_pct = disk_usage / disk_quota * 100 if disk_quota else 0
-                    cherrypy.log(
-                        f"user {userobj} disk usage {used_pct}% (threshold: {userobj.disk_usage_threshold}%)",
-                        context=CONTEXT,
-                        severity=logging.INFO,
-                    )
-                    if used_pct >= float(userobj.disk_usage_threshold):
+            with log_context(user=userobj):
+                try:
+                    # Identify failed, overdue or inactive repo.
+                    repo_objs = [
+                        r
+                        for r in userobj.repo_objs
+                        if r.status[0] in ['failed', 'overdue', 'inactive'] or r.is_overdue() or r.is_inactive()
+                    ]
+                    # Send email if required.
+                    if repo_objs:
                         self._queue_mail(
                             userobj,
-                            template="email_storage_usage.html",
-                            disk_usage=disk_usage,
-                            disk_quota=disk_quota,
+                            template="email_notification.html",
+                            repo_objs=repo_objs,
                         )
-            except Exception:
-                cherrypy.log(
-                    f'fail to send notification to user {userobj}',
-                    context=CONTEXT,
-                    traceback=True,
-                    severity=logging.ERROR,
-                )
+                    # Send email if required.
+                    if userobj.disk_usage_threshold:
+                        disk_usage = userobj.disk_usage
+                        disk_quota = userobj.disk_quota
+                        used_pct = disk_usage / disk_quota * 100 if disk_quota else 0
+                        cherrypy.log(
+                            f"disk usage {used_pct}% (threshold: {userobj.disk_usage_threshold}%)",
+                            context=CONTEXT,
+                            severity=logging.INFO,
+                        )
+                        if used_pct >= float(userobj.disk_usage_threshold):
+                            self._queue_mail(
+                                userobj,
+                                template="email_storage_usage.html",
+                                disk_usage=disk_usage,
+                                disk_quota=disk_quota,
+                            )
+                except Exception:
+                    cherrypy.log(
+                        'failed to send notification',
+                        context=CONTEXT,
+                        traceback=True,
+                        severity=logging.ERROR,
+                    )
 
     def check_latest_job(self):
         """
@@ -415,20 +416,21 @@ class NotificationPlugin(SimplePlugin):
             ),
         )
         for userobj in query.all():
-            try:
-                if self.send_report(userobj, _now=_now):
-                    userobj.report_last_sent = datetime.now(tz=timezone.utc)
-                    userobj.add()
-                    userobj.commit()
-            except Exception:
-                # In case of error, continue with next user.
-                userobj.rollback()
-                cherrypy.log(
-                    f'fail to send report to user {userobj}',
-                    context=CONTEXT,
-                    traceback=True,
-                    severity=logging.ERROR,
-                )
+            with log_context(user=userobj):
+                try:
+                    if self.send_report(userobj, _now=_now):
+                        userobj.report_last_sent = datetime.now(tz=timezone.utc)
+                        userobj.add()
+                        userobj.commit()
+                except Exception:
+                    # In case of error, continue with next user.
+                    userobj.rollback()
+                    cherrypy.log(
+                        'failed to send report',
+                        context=CONTEXT,
+                        traceback=True,
+                        severity=logging.ERROR,
+                    )
 
     def send_report(self, userobj, force=False, _now=None):
         """

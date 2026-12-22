@@ -25,6 +25,7 @@ import cherrypy
 from cherrypy.process.plugins import SimplePlugin
 
 from rdiffweb.core.jail import child_env
+from rdiffweb.core.logging import log_context
 from rdiffweb.core.model import DiskUsage, RepoObject
 
 CONTEXT = 'DISKUSAGE'
@@ -83,7 +84,7 @@ class DiskUsagePlugin(SimplePlugin):
         try:
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=child_env())
         except OSError as e:
-            cherrypy.log(f'failed to start du for path {path!r}: {e}', severity=logging.ERROR, context=CONTEXT)
+            cherrypy.log(f'failed to start du: {e}', severity=logging.ERROR, context=CONTEXT)
             return
 
         for line in process.stdout:
@@ -171,53 +172,57 @@ class DiskUsagePlugin(SimplePlugin):
 
         # Loop on each repo
         for repo_obj in repos:
-            repo_path = repo_obj.full_path
-            if not os.path.isdir(repo_path):
-                cherrypy.log(f"skip disk usage for repository {repo_path!r} folder doesn't exists", context=CONTEXT)
-                continue
-            increments_prefix = os.path.join(repo_path, b'rdiff-backup-data', b'increments')
-            cherrypy.log(f'scanning disk usage for repository {repo_path!r}', context=CONTEXT)
-            scan_start = datetime.now(tz=timezone.utc) - timedelta(seconds=1)
-            try:
-                rdiff_backup_data_size = 0
-                # Scan files to get disk usage with "du"
-                for size, subpath in self._scan_disk_usage(repo_path):
-                    try:
-                        if subpath.startswith(increments_prefix):
-                            logical_path = os.path.relpath(subpath, increments_prefix)
-                            self._update_disk_usage(repo_obj, logical_path, increments_size=size)
-                        else:
-                            logical_path = os.path.relpath(subpath, repo_path)
-                            if logical_path.startswith(b'rdiff-backup-data'):
-                                rdiff_backup_data_size = size
-                                continue
-                            elif logical_path == b'.':
-                                # For the repository root, we need to substract the rdiff-backup-data folder size
-                                size = size - rdiff_backup_data_size
-                            self._update_disk_usage(repo_obj, logical_path, mirror_size=size)
-                    except Exception as e:
-                        cherrypy.log(
-                            f'failed to update disk usage for folder {subpath!r}: {e}',
-                            severity=logging.ERROR,
-                            traceback=True,
-                            context=CONTEXT,
-                        )
-
-                # Delete stale rows not touched during this scan
-                self._delete_disk_usage_older_than(repo_obj, scan_start)
-                cherrypy.log(f'disk usage updated for repository {repo_path!r}', context=CONTEXT)
-
-            except Exception as e:
-                cherrypy.log(
-                    f'failed to update disk usage for repository {repo_path!r}: {e}',
-                    severity=logging.ERROR,
-                    traceback=True,
-                    context=CONTEXT,
-                )
-            finally:
-                cherrypy.db.session.rollback()
+            with log_context(repo=repo_obj):
+                self._scan_repo_disk_usage(repo_obj)
 
         cherrypy.log('disk usage scan completed', context=CONTEXT)
+
+    def _scan_repo_disk_usage(self, repo_obj):
+        repo_path = repo_obj.full_path
+        if not os.path.isdir(repo_path):
+            cherrypy.log("skip disk usage; folder doesn't exist", context=CONTEXT)
+            return
+        increments_prefix = os.path.join(repo_path, b'rdiff-backup-data', b'increments')
+        cherrypy.log('scanning disk usage', context=CONTEXT)
+        scan_start = datetime.now(tz=timezone.utc) - timedelta(seconds=1)
+        try:
+            rdiff_backup_data_size = 0
+            # Scan files to get disk usage with "du"
+            for size, subpath in self._scan_disk_usage(repo_path):
+                try:
+                    if subpath.startswith(increments_prefix):
+                        logical_path = os.path.relpath(subpath, increments_prefix)
+                        self._update_disk_usage(repo_obj, logical_path, increments_size=size)
+                    else:
+                        logical_path = os.path.relpath(subpath, repo_path)
+                        if logical_path.startswith(b'rdiff-backup-data'):
+                            rdiff_backup_data_size = size
+                            continue
+                        elif logical_path == b'.':
+                            # For the repository root, we need to substract the rdiff-backup-data folder size
+                            size = size - rdiff_backup_data_size
+                        self._update_disk_usage(repo_obj, logical_path, mirror_size=size)
+                except Exception as e:
+                    cherrypy.log(
+                        f'failed to update disk usage for folder {subpath!r}: {e}',
+                        severity=logging.ERROR,
+                        traceback=True,
+                        context=CONTEXT,
+                    )
+
+            # Delete stale rows not touched during this scan
+            self._delete_disk_usage_older_than(repo_obj, scan_start)
+            cherrypy.log('disk usage updated', context=CONTEXT)
+
+        except Exception as e:
+            cherrypy.log(
+                f'failed to update disk usage: {e}',
+                severity=logging.ERROR,
+                traceback=True,
+                context=CONTEXT,
+            )
+        finally:
+            cherrypy.db.session.rollback()
 
 
 cherrypy.disk_usage = DiskUsagePlugin(cherrypy.engine)
