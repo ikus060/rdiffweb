@@ -195,7 +195,6 @@ class DeleteRepoTest(rdiffweb.test.WebCase):
         self.assertEqual(['broker-repo', 'testcases'], [r.name for r in userobj.repo_objs])
         # Delete repo with wrong confirmation.
         self._delete(self.USERNAME, self.REPO, 'wrong')
-        # TODO Make sure the repository is not delete
         userobj.expire()
         self.assertStatus(400)
         self.assertEqual(['broker-repo', 'testcases'], [r.name for r in userobj.repo_objs])

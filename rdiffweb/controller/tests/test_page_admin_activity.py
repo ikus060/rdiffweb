@@ -14,6 +14,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+
 import rdiffweb.test
 
 
@@ -34,12 +38,16 @@ class AdminActivityTest(rdiffweb.test.WebCase):
         with self.selenium() as driver:
             # When getting web page.
             driver.get(self.baseurl + '/admin/activity/')
-            # Then the web page contain a datatable
-            table = driver.find_element('css selector', 'table[data-ajax]')
+            # When the page loads
+            # Then the activity table is rendered
+            driver.find_element('css selector', 'table[data-ajax]')
             # Then the web page is loaded without error.
             self.assertFalse(driver.get_log('browser'))
             # Then page contains system activity
-            table.find_element('xpath', "//*[contains(text(), 'New repository')]")
+            # Then system activity is loaded into the table
+            WebDriverWait(driver, timeout=10).until(
+                EC.text_to_be_present_in_element((By.CSS_SELECTOR, 'table[data-ajax] tbody'), 'New repository')
+            )
 
     def test_data_json(self):
         # Given a database with system activity
