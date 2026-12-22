@@ -321,12 +321,10 @@ class UserObject(MessageMixin, Base):
         assert password is None or isinstance(password, str)
         # Find a database where to add the user
         logger.info("adding new user [%s]", username)
-        userobj = UserObject(
-            username=username,
-            hash_password=hash_password(password) if password else '',
-            role=role,
-            **attrs,
-        ).add()
+        userobj = UserObject(username=username, role=role, **attrs)
+        if password:
+            userobj.set_password(password)
+        userobj.add()
         # Return user object
         return userobj
 
@@ -530,7 +528,7 @@ class UserObject(MessageMixin, Base):
                 % {'min': cfg.password_min_length, 'max': cfg.password_max_length}
             )
 
-        # Verify password score using zxcvbn
+        # A score of 0 accepts any zxcvbn score (used by the test harness).
         stats = zxcvbn(password)
         if stats.get('score') < cfg.password_score:
             msg = _('Password too weak.')

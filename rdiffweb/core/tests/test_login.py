@@ -107,7 +107,7 @@ class LdapLoginTest(AbstractLdapLoginTest, rdiffweb.test.WebCase):
         UserObject.add_user(username='tony').add().commit()
         # When trying tol ogin with invalid password with that user
         self.getPage("/logout", method="POST")
-        self.getPage("/login/", method='POST', body={'login': 'tony', 'password': 'invalid'})
+        self.getPage("/login/", method='POST', body={'login': 'tony', 'password': 'my-invalid-pass'})
         self.assertStatus(200)
         # Then user is not authenticated.
         self.assertInBody('Invalid username or password.')

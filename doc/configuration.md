@@ -320,7 +320,7 @@ Changing the minimum or maximum length does not affect existing users' passwords
 | --- | --- | --- |
 | password-min-length | Minimum length of the user's password | 8 |
 | password-max-length | Maximum length of the user's password | 128 |
-| password-score      | Minimum zxcvbn's score for password. Value from 0 to 4. Default value 1. | 4 |
+| password-score      | Minimum zxcvbn's score for password (1-4). Set to 0 to disable password strength enforcement. | 2 |
 
 You may want to read more about [zxcvbn](https://github.com/dropbox/zxcvbn) score value.
 

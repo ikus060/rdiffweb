@@ -126,6 +126,18 @@ class UserObjectTest(rdiffweb.test.WebCase):
         # Check if listener called
         self.listener.user_added.assert_called_once_with(userobj)
 
+    def test_add_user_rejects_password_over_configured_maximum(self):
+        # Given a password longer than the configured maximum
+        max_length = cherrypy.tree.apps[''].cfg.password_max_length
+        password = 'x' * (max_length + 1)
+
+        # When adding a user with that password
+        # Then validation rejects it before the password hash is computed
+        with self.assertRaisesRegex(ValueError, 'Password must have between'):
+            UserObject.add_user('password-too-long', password)
+
+        self.assertIsNone(UserObject.get_user('password-too-long'))
+
     def test_delete_admin_user(self):
         # Trying to delete admin user should raise an error.
         userobj = UserObject.get_user('admin')

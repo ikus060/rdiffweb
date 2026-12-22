@@ -87,12 +87,16 @@ class WebCase(helper.CPWebCase):
         uri = os.environ.get(
             'RDIFFWEB_TEST_DATABASE_URI', 'sqlite:///' + tempfile.gettempdir() + '/test_rdiffweb_data.db'
         )
-        cls.default_config['database-uri'] = uri
-        # Disable rate-limit for testing.
-        if 'rate-limit' not in cls.default_config:
-            cls.default_config['rate-limit'] = -1
+        test_config = dict(cls.default_config)
+        test_config['database-uri'] = uri
+        # Disable rate-limit and lower password-strength enforcement for testing.
+        # Allow legacy seven-character fixture passwords; dedicated tests set their own minimum.
+        test_config.setdefault('rate-limit', -1)
+        test_config.setdefault('password-score', 0)
+        test_config.setdefault('password-min-length', 2)
+        test_config.setdefault('password-max-length', 128)
         cfg = cls.app_class.parse_args(
-            args=[], config_file_contents='\n'.join('%s=%s' % (k, v) for k, v in cls.default_config.items())
+            args=[], config_file_contents='\n'.join('%s=%s' % (k, v) for k, v in test_config.items())
         )
         # Create Application
         app = cls.app_class(cfg)

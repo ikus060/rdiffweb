@@ -27,6 +27,7 @@ class PagePrefGeneralTest(rdiffweb.test.WebCase):
     PREFS = "/prefs/general"
 
     login = True
+    default_config = {'password-min-length': 8, 'password-score': 2}
 
     def setUp(self):
         self.listener = MagicMock()
@@ -259,6 +260,21 @@ class PagePrefGeneralTest(rdiffweb.test.WebCase):
     def test_change_password_with_wrong_password(self):
         self._set_password("oups", "pr3j5Dwi", "pr3j5Dwi")
         self.assertInBody("Wrong current password")
+
+    def test_change_password_rejects_common_password(self):
+        # Given an authenticated user with the configured score threshold of 2
+        user = UserObject.get_user(self.USERNAME)
+        previous_hash = user.hash_password
+
+        # When attempting to change the password to password1
+        self._set_password(self.PASSWORD, 'password1', 'password1')
+
+        # Then zxcvbn's common-password warning is shown and the password is unchanged
+        self.assertStatus(200)
+        self.assertInBody('This is a very common password.')
+        self.assertInBody('Add another word or two. Uncommon words are better.')
+        user.expire()
+        self.assertEqual(previous_hash, user.hash_password)
 
     def test_change_password_with_too_short(self):
         self._set_password(self.PASSWORD, "short", "short")
