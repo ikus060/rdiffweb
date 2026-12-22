@@ -28,7 +28,7 @@ from wtforms.widgets import html_params
 
 from rdiffweb.controller.formdb import DbForm
 from rdiffweb.core.librdiff import AccessDeniedError, DoesNotExistError
-from rdiffweb.core.model import Message, RepoObject
+from rdiffweb.core.model import RepoObject
 
 logger = logging.getLogger(__name__)
 
@@ -299,14 +299,6 @@ class RepoSettingsForm(DbForm):
         repo_obj.encoding = self.encoding.data
         repo_obj.notes = self.notes.data
 
-    def save_to_db(self, repo_obj, message_body=None):
-        # Add Message to explain changes.
-        if message_body:
-            message_obj = Message(body=message_body)
-            repo_obj.add_message(message_obj)
-
-        return super().save_to_db(repo_obj)
-
 
 @cherrypy.tools.poppath()
 class SettingsPage:
@@ -325,8 +317,7 @@ class SettingsPage:
         """
         repo_obj = RepoObject.get_repo(path)
         form = RepoSettingsForm(obj=repo_obj)
-        message_body = kwargs.get('body', False)
-        if form.validate_on_submit() and form.save_to_db(repo_obj, message_body=message_body):
+        if form.validate_on_submit() and form.save_to_db(repo_obj):
             flash(_("Settings modified successfully."), level='success')
             raise cherrypy.HTTPRedirect("")
         if form.error_message:

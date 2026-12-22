@@ -303,12 +303,7 @@ class EditUserForm(DbForm):
             else:
                 userobj.refresh_repos(delete=True)
 
-    def save_to_db(self, obj, message_body=None):
-        # Add Message to explain changes.
-        if message_body:
-            message_obj = Message(body=message_body)
-            obj.add_message(message_obj)
-
+    def save_to_db(self, obj):
         return_value = super().save_to_db(obj)
 
         # Try to update disk quota if the human readable value changed.
@@ -410,8 +405,7 @@ class AdminUsersPage:
         """
         user = self._get_user(username_or_id)
         form = EditUserForm(obj=user)
-        message_body = kwargs.get('body', False)
-        if form.validate_on_submit() and form.save_to_db(user, message_body=message_body):
+        if form.validate_on_submit() and form.save_to_db(user):
             flash(_("User information modified successfully."))
             raise cherrypy.HTTPRedirect(url_for('admin', 'users'))
         if form.error_message:
