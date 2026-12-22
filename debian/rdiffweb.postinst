@@ -13,6 +13,12 @@ case "${1}" in
 		# Create default log directory
 		mkdir -p /var/log/rdiffweb
 
+		# Create default encryption-key
+		if [ ! -s /etc/rdiffweb/encryption-key ]; then
+			openssl rand -hex 32 > /etc/rdiffweb/encryption-key
+		fi
+		chmod 600 /etc/rdiffweb/encryption-key
+
 		;;
 
 	abort-upgrade|abort-remove|abort-deconfigure)

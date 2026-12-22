@@ -35,6 +35,25 @@ When launching `rdiffweb` executable, you may pass as many arguments as you want
 
 E.g. `--server-port 8081` or `--server-port=8081` are valid
 
+
+## Configure cloud provider credentials
+
+Rdiffweb encrypts saved cloud provider credentials with the `encryption-key`.
+Set it to a hexadecimal key (16, 24, or 32 bytes) or an absolute path to a file
+containing the hexadecimal key. The file must be readable by the Rdiffweb server
+process. For example:
+
+    encryption-key=/etc/rdiffweb/encryption-key
+
+Back up this key and keep it unchanged across upgrades, restores, and server
+replacements. Losing or changing it makes credentials already stored in the
+database unreadable; those credentials must then be entered again. Do not replace
+the key file with a newly generated key when restoring the application.
+
+| Option | Description | Example |
+| --- | --- | --- |
+| encryption-key | Hexadecimal key decoding to 16, 24, or 32 bytes, or an absolute path to a file containing the key. Required to configure cloud provider credentials. | `/etc/rdiffweb/encryption-key` |
+
 ## Configure listening port and interface
 
 For security reasons, Rdiffweb listen on port `8080` for HTTP request on loopback interface (127.0.0.1) by default. Consider configuring a reverse proxy like Nginx or Apache2 if you want to make Rdiffweb listen on port 80 for HTTP and port 443 for HTTPS request.

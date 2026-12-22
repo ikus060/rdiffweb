@@ -95,6 +95,7 @@ class WebCase(helper.CPWebCase):
         test_config.setdefault('password-score', 0)
         test_config.setdefault('password-min-length', 2)
         test_config.setdefault('password-max-length', 128)
+        test_config.setdefault('encryption-key', '0123456789abcdef0123456789abcdef')
         cfg = cls.app_class.parse_args(
             args=[], config_file_contents='\n'.join('%s=%s' % (k, v) for k, v in test_config.items())
         )

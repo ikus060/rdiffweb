@@ -98,6 +98,7 @@ case "$1" in
         find "$MINARCA_ETC" "$MINARCA_LOG" "$MINARCA_SESSION" -type f -exec chmod 0640 {} +
         chown minarca:minarca "$MINARCA_HOME"
         chmod 0750 "$MINARCA_HOME"
+
         # Enable user namespace (Disable debian hardening)
         if [ -w /proc/sys/kernel/unprivileged_userns_clone ]; then
           echo 1 > /proc/sys/kernel/unprivileged_userns_clone
@@ -105,6 +106,13 @@ case "$1" in
         if [ -w /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
           echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns
         fi
+
+        # Create default encryption-key
+        if [ ! -s /etc/minarca/encryption-key ]; then
+          openssl rand -hex 32 > /etc/minarca/encryption-key
+        fi
+        chmod 600 /etc/minarca/encryption-key
+
         # Add APT repository if not configured
         if [ -e "$APT_SOURCESDIR/minarca.list" ]; then
           add_apt_repo
