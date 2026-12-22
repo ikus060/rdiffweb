@@ -54,6 +54,21 @@ class RepoObjectTest(rdiffweb.test.WebCase):
         userobj = UserObject.get_user(self.USERNAME)
         self.assertEqual(['broker-repo', 'testcases'], sorted([r.name for r in userobj.repo_objs]))
 
+    def test_update_remove_nested_under_root_repo(self):
+        # Given legacy root and nested repository paths
+        userobj = UserObject.get_user(self.USERNAME)
+        RepoObject.query.filter(RepoObject.userid == userobj.id).delete()
+        RepoObject(user=userobj, repopath='.').add()
+        RepoObject(user=userobj, repopath='nested').add().commit()
+
+        # When normalizing paths during schema creation
+        cherrypy.db.create_all()
+        cherrypy.db.session.commit()
+
+        # Then the root repository is retained and the nested one is removed
+        userobj = UserObject.get_user(self.USERNAME)
+        self.assertEqual([''], sorted([repo.repopath for repo in userobj.repo_objs]))
+
     def test_update_repos_remove_slash(self):
         # Given a user with a repository named "/testcases"
         userobj = UserObject.get_user(self.USERNAME)
