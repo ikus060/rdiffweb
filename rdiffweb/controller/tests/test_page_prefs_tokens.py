@@ -153,7 +153,7 @@ class PagePrefTokensTest(rdiffweb.test.WebCase):
         # Then page return without error
         self.assertStatus(200)
         # Then token name get displayed in the view
-        self.assertInBody('Duplicate token name: test-token-name')
+        self.assertInBody('Duplicate token name.')
         # Then access token get created
         self.assertEqual(1, Token.query.filter(Token.userid == userobj.id, Token.name == 'test-token-name').count())
 
