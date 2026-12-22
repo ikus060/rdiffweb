@@ -458,3 +458,26 @@ class ApiTokensTest(rdiffweb.test.WebCase):
             data,
             [{'title': 'my-token', 'access_time': None, 'creation_time': ANY, 'expiration_time': None, 'scope': []}],
         )
+
+
+class PagePrefTokensLimitTest(rdiffweb.test.WebCase):
+    login = True
+    default_config = {'max-access-tokens': 1}
+
+    def test_warn_when_access_token_limit_reached(self):
+        # Given a user who already has the configured maximum number of tokens
+        user = UserObject.get_user(self.USERNAME)
+        user.add_access_token('first-token')
+        user.commit()
+
+        # When the user attempts to create another token
+        self.getPage(
+            '/prefs/tokens',
+            method='POST',
+            body={'action': 'add', 'name': 'second-token', 'expiration': ''},
+        )
+
+        # Then the page warns the user and does not create the extra token
+        self.assertStatus(200)
+        self.assertInBody('Maximum number of access tokens (1) reached.')
+        self.assertEqual(1, Token.query.filter(Token.userid == user.id).count())

@@ -346,6 +346,10 @@ class UserObject(MessageMixin, Base):
         """
         assert name
         assert length >= 8
+        cfg = cherrypy.tree.apps[''].cfg
+        token_count = Token.query.filter(Token.userid == self.id).count()
+        if token_count >= cfg.max_access_tokens:
+            raise ValueError(_("Maximum number of access tokens (%d) reached.") % cfg.max_access_tokens)
         # Generate a random token
         token = ''.join(secrets.choice(string.ascii_lowercase) for i in range(length))
         # Store hash token

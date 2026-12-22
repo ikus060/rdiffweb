@@ -819,6 +819,13 @@ def get_parser():
     )
 
     parser.add(
+        '--max-access-tokens',
+        type=int,
+        help='Maximum number of access tokens allowed per user.',
+        default=100,
+    )
+
+    parser.add(
         '--password-min-length',
         type=int,
         help="Minimum length of the user's password",
