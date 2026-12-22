@@ -1,0 +1,2 @@
+version=4
+opts="mode=git" https://gitlab.com/ikus-soft/rdiffweb.git refs/tags/(\d+\.\d+\.\d+)$
