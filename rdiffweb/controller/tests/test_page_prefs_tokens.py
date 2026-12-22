@@ -20,6 +20,7 @@ from unittest.mock import ANY
 
 from parameterized import parameterized
 from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -253,6 +254,8 @@ class PagePrefTokensTest(rdiffweb.test.WebCase):
             btn.click()
             # Then a Modal get shown.
             modal = driver.find_element('css selector', '#rdw-add-token-modal')
+            scope_choice = modal.find_element('css selector', 'input[name="scope"][value="all"]')
+            self.assertEqual('checkbox', scope_choice.get_attribute('type'))
             # When user enter the ssh key.
             txt_title = modal.find_element('css selector', 'input[name="name"]')
             txt_title.send_keys('My Token')
@@ -263,6 +266,35 @@ class PagePrefTokensTest(rdiffweb.test.WebCase):
             WebDriverWait(driver, 10).until(EC.staleness_of(submit_btn))
             user_obj.expire()
             self.assertEqual(1, len(list(user_obj.tokens)))
+
+    def test_scope_widget_checks_multiple_scopes(self):
+        # Given a user opening token preferences
+        # When the token scope form is rendered
+        self.getPage('/prefs/tokens')
+
+        # Then scope choices use checkboxes for multiple selections
+        self.assertStatus(200)
+        self.assertInBody('type="checkbox"')
+        self.assertInBody('value="read_user"')
+        self.assertInBody('value="write_user"')
+
+    def test_scope_widget_multiple_checkboxes_selenium(self):
+        # Given a user opening the token creation modal in a browser
+        with self.selenium() as driver:
+            # When the token form is opened
+            driver.get(f'{self.baseurl}/prefs/tokens')
+            all_scope = driver.find_element(By.CSS_SELECTOR, 'input[name="scope"][value="all"]')
+            read_scope = driver.find_element(By.CSS_SELECTOR, 'input[name="scope"][value="read_user"]')
+            # Then scope choices are checkboxes, not radio buttons
+            self.assertEqual('checkbox', all_scope.get_attribute('type'))
+            # When selecting two scopes
+            driver.execute_script("arguments[0].click()", all_scope)
+            driver.execute_script("arguments[0].click()", read_scope)
+            # Then both choices remain selected
+            self.assertTrue(all_scope.is_selected())
+            self.assertTrue(read_scope.is_selected())
+            # Then no client-side JavaScript errors are reported
+            self.assertFalse(driver.get_log('browser'))
 
     def test_delete_token_selenium(self):
         # Given a user with a ssh key.

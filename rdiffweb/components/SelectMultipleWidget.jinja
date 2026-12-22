@@ -1,20 +1,28 @@
 {# def field #}
-<div class="d-flex flex-column gap-2 rdw-select-multiple-widget">
-  {% set intput_type = 'radio' if 'RadioField' in field.__class__ | string else 'checkbox' %}
+<div {{ attrs.render(class="d-flex flex-column gap-2 rdw-select-multiple-widget") }}>
+  {% set input_type = 'radio' if 'RadioField' in field.__class__ | string else 'checkbox' %}
   {% for choice in field.iter_choices() %}
     {% set val, orig_label, selected = choice[0:3] %}
+    {% set render_kw = choice[3] if choice|length > 3 else {} %}
     {% set label = orig_label.split(' - ', 2)[0] if ' - ' in orig_label else orig_label %}
-    {% set description = orig_label.split(' - ', 2)[1] if ' - ' in orig_label else '' %}
-    <label class="d-flex align-items-start gap-3 border rounded p-2 cursor-pointer">
+    {% set description = render_kw.get('description', '') or (orig_label.split(' - ', 2)[1] if ' - ' in orig_label else '') %}
+    {% set disabled_attr = ' disabled' if render_kw.get('disabled') else '' %}
+    {% set checked_attr = ' checked' if selected else '' %}
+    <label class="d-flex align-items-start gap-3 border rounded p-3 {{ 'opacity-50' if disabled_attr else 'cursor-pointer' }}"
+           title="{{ render_kw.get('title', '') }}">
       <input class="form-check-input flex-shrink-0 mt-1"
-             type="{{ intput_type }}"
+             type="{{ input_type }}"
              name="{{ field.name }}"
              value="{{ val }}"
-             {% if selected %}{{ 'checked' if intput_type == 'radio' else 'selected' }}{% endif %}>
-      <div>
-        <div class="fw-semibold small">{{ label }}</div>
-        <div class="text-muted" style="font-size:0.78rem;">{{ description }}</div>
-      </div>
+             {{ disabled_attr }}
+             {{ checked_attr -}}>
+      <span class="flex-grow-1">
+        <span class="d-flex align-items-center gap-2 fw-semibold small">
+          {% if render_kw.get('icon') %}<RdwIcon :value="render_kw.get('icon')" />{% endif %}
+          {{ label }}
+        </span>
+        {% if description %}<span class="d-block text-muted small mt-1">{{ description }}</span>{% endif %}
+      </span>
     </label>
   {% endfor %}
 </div>
