@@ -14,6 +14,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from unittest.mock import patch
+
 import cherrypy
 
 import rdiffweb.test
@@ -21,12 +23,23 @@ from rdiffweb.core.model import DiskUsage, RepoObject, UserObject
 
 
 class DiskUsageTest(rdiffweb.test.WebCase):
-    default_config = {}
+    default_config = {'disk-usage-time': '02:00'}
 
     def test_check_schedule(self):
         # Given the application is started
         # Then jobs should be schedule
         self.assertEqual(1, len([job for job in cherrypy.scheduler.get_jobs() if job.name.endswith('_disk_usage_job')]))
+
+    def test_disk_usage_job_clears_session_when_scan_fails(self):
+        # Given a disk usage scan that raises an error
+        with patch.object(cherrypy.disk_usage, '_run_disk_usage_scan', side_effect=RuntimeError('scan failed')):
+            with patch.object(cherrypy.db, 'clear_sessions') as clear_sessions:
+                # When running the disk usage job
+                with self.assertRaisesRegex(RuntimeError, 'scan failed'):
+                    cherrypy.disk_usage._disk_usage_job()
+
+        # Then the worker's database session is cleared
+        clear_sessions.assert_called_once_with()
 
     def test_disk_usage_job(self):
         # Given a user with repos

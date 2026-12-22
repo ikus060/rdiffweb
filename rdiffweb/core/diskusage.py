@@ -149,7 +149,11 @@ class DiskUsagePlugin(SimplePlugin):
         try:
             self._run_disk_usage_scan()
         finally:
-            self._lock.release()
+            try:
+                # The job runs in a scheduler thread with its own scoped session.
+                cherrypy.db.clear_sessions()
+            finally:
+                self._lock.release()
 
     def _run_disk_usage_scan(self):
         cherrypy.log('starting disk usage scan', context=CONTEXT)
