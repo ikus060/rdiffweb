@@ -99,6 +99,25 @@ class TokenTest(rdiffweb.test.WebCase):
         self.listener.access_token_added.assert_called_once_with(userobj, 'test')
         self.listener.queue_mail.assert_called_once()
 
+    def test_add_access_token_limit(self):
+        # Given a user at the configured token limit
+        userobj = UserObject.get_user(self.USERNAME)
+        cfg = cherrypy.tree.apps[''].cfg
+        original_limit = cfg.max_access_tokens
+        cfg.max_access_tokens = 1
+        try:
+            userobj.add_access_token('first')
+            userobj.commit()
+
+            # When adding another token
+            with self.assertRaisesRegex(ValueError, r'Maximum number of access tokens \(1\) reached'):
+                userobj.add_access_token('second')
+
+            # Then no token beyond the configured maximum is created
+            self.assertEqual(1, Token.query.filter(Token.userid == userobj.id).count())
+        finally:
+            cfg.max_access_tokens = original_limit
+
     def test_add_access_token_duplicate_name(self):
         # Given a user with an existing token
         userobj = UserObject.get_user(self.USERNAME)

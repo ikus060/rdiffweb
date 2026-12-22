@@ -299,6 +299,14 @@ attacks and authenticated users to avoid Denial Of Service attack.
 | rate-limit | maximum number of requests per hour that can be made on sensitive endpoints. When this limit is reached, an HTTP 429 message is returned to the user or the user is logged out. This security measure is used to limit brute force attacks on the login page and the RESTful API. | 20 |
 | rate-limit-dir | location where to store rate-limit information. When undefined, data is kept in memory. | /var/lib/rdiffweb/session |
 
+## Access token limit
+
+Rdiffweb limits the number of access tokens a user can create. The default maximum is 100 tokens per user. When the limit is reached, creating another token is rejected with a message in the web interface and an error response from the API.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| max-access-tokens | Maximum number of access tokens allowed per user | 100 |
+
 ## Custom user's password length limits
 
 By default, Rdiffweb supports passwords with the following lengths:
