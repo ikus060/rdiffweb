@@ -1,0 +1,2 @@
+d /var/cache/minarca      0750 minarca minarca -
+d /var/cache/minarca/tmp  0750 minarca minarca -

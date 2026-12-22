@@ -1,0 +1,2 @@
+d /var/cache/rdiffweb      0750 root root -
+d /var/cache/rdiffweb/tmp  0750 root root -
