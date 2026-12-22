@@ -25,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 
 import rdiffweb.test
 from rdiffweb.core import authorizedkeys
-from rdiffweb.core.model import Message, RepoObject, UserObject
+from rdiffweb.core.model import Message, RepoObject, SshKey, UserObject
 
 
 class UserObjectTest(rdiffweb.test.WebCase):
@@ -393,6 +393,21 @@ class UserObjectTest(rdiffweb.test.WebCase):
         finally:
             cfg.max_ssh_keys = original_limit
 
+    def _add_duplicate_key(self, username, key, comment=None):
+        """
+        Attempt to persist an SSH key for the given user from a fresh session.
+
+        The user's `authorizedkeys` collection is not loaded: loading it would bring the
+        already persisted SshKey into this session and SQLAlchemy would warn about the
+        identity conflict. The key is attached by `userid`, so only the database
+        constraint decides whether the duplicate is accepted.
+        """
+        UserObject.session.remove()
+        userobj = UserObject.get_user(username)
+        sshkey = SshKey.from_authorizedkey(data=key, comment=comment)
+        sshkey.userid = userobj.id
+        sshkey.add()
+
     def test_add_authorizedkey_duplicate(self):
         # Read the pub key
         key = self._read_ssh_key()
@@ -402,11 +417,11 @@ class UserObjectTest(rdiffweb.test.WebCase):
         userobj.commit()
         self.listener.user_updated.reset_mock()
 
-        # When adding the same identical key.
+        # When adding the same identical key in a fresh session.
         # Then an error is raised
         with self.assertRaises(IntegrityError) as ctx:
-            userobj.add_authorizedkey(key)
-            userobj.commit()
+            self._add_duplicate_key(self.USERNAME, key)
+            UserObject.session.commit()
         self.assertIn(ctx.exception.constraint.name, ['sshkey_fingerprint_index', 'sshkeys_pkey'])
 
         # Then listener is not called.
@@ -420,11 +435,11 @@ class UserObjectTest(rdiffweb.test.WebCase):
         userobj.add_authorizedkey(key)
         userobj.commit()
 
-        # When adding the same key with a different comment
+        # When adding the same key with a different comment in a fresh session.
         # Then an error is raised
         with self.assertRaises(IntegrityError) as ctx:
-            userobj.add_authorizedkey(key, comment="new comment")
-            userobj.commit()
+            self._add_duplicate_key(self.USERNAME, key, comment="new comment")
+            UserObject.session.commit()
         self.assertIn(ctx.exception.constraint.name, ['sshkey_fingerprint_index', 'sshkeys_pkey'])
 
     def test_add_authorizedkey_duplicate_new_user(self):
@@ -435,13 +450,13 @@ class UserObjectTest(rdiffweb.test.WebCase):
         userobj.add_authorizedkey(key)
         userobj.commit()
 
-        # When adding the same key to a different user
+        # When adding the same key to a different user in a fresh session.
         # Then an error is raised
         newuser = UserObject.add_user("newuser")
         newuser.commit()
         with self.assertRaises(IntegrityError) as ctx:
-            newuser.add_authorizedkey(key, comment="new comment")
-            newuser.commit()
+            self._add_duplicate_key("newuser", key, comment="new comment")
+            UserObject.session.commit()
         self.assertIn(ctx.exception.constraint.name, ['sshkey_fingerprint_index', 'sshkeys_pkey'])
 
     def test_delete_authorizedkey(self):
