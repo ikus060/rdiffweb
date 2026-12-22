@@ -1,6 +1,7 @@
 image: python:3.13
 variables:
   LINTIAN_FAIL_ON: warning
+  LINTIAN_SUPRESS_TAGS: 
   MINARCA_DEV_REMOTE_URL: https://minarca-dev.ikus-soft.com
   MINARCA_DEV_USERNAME: admin
   MINARCA_DEV_PASSWORD: admin123
@@ -218,7 +219,7 @@ package:deb:
   stage: package
   needs: 
     - package:dsc
-  image: buildpack-deps:$BUILD_DIST
+  image: buildpack-deps:$DIST
   variables:
     GIT_STRATEGY: none  # GitLab runner will NOT clone/fetch repo
   parallel:
@@ -236,8 +237,6 @@ package:deb:
     # Build debian binary package ".deb"
     - dpkg-buildpackage -b
     - popd
-    - apt -y --no-install-recommends install lintian
-    - lintian --pedantic --display-level ">=pedantic" --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --allow-root *.deb ./dist/*.dsc
     - mkdir -p ./dist/${DIST}
     - mv *.deb ./dist/${DIST}/
   artifacts:
@@ -256,6 +255,16 @@ package:minarca-server:deb:
     paths:
     - "./dist/*_amd64.deb"
     expire_in: 1 day
+
+lintian:deb:
+  stage: test-package
+  image: buildpack-deps:$BUILD_DIST
+  needs:
+    - package:dsc
+    - package:deb
+  script:
+    - apt -U -y --no-install-recommends install lintian
+    - lintian --pedantic --fail-on ${LINTIAN_FAIL_ON:-error,warning,info,pedantic} --allow-root ./dist/$BUILD_DIST/*.deb ./dist/*.dsc
 
 test-package:deb:
   stage: test-package
