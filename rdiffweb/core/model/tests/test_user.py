@@ -54,6 +54,8 @@ class UserObjectTest(rdiffweb.test.WebCase):
         cherrypy.engine.subscribe('user_deleted', self.listener.user_deleted, priority=50)
         cherrypy.engine.subscribe('user_login', self.listener.user_login, priority=50)
         cherrypy.engine.subscribe('user_password_changed', self.listener.user_password_changed, priority=50)
+        cherrypy.engine.subscribe('repo_added', self.listener.repo_added, priority=50)
+        cherrypy.engine.subscribe('repo_deleted', self.listener.repo_deleted, priority=50)
 
     def tearDown(self):
         cherrypy.engine.unsubscribe('access_token_added', self.listener.access_token_added)
@@ -66,6 +68,8 @@ class UserObjectTest(rdiffweb.test.WebCase):
         cherrypy.engine.unsubscribe('user_deleted', self.listener.user_deleted)
         cherrypy.engine.unsubscribe('user_login', self.listener.user_login)
         cherrypy.engine.unsubscribe('user_password_changed', self.listener.user_password_changed)
+        cherrypy.engine.unsubscribe('repo_added', self.listener.repo_added)
+        cherrypy.engine.unsubscribe('repo_deleted', self.listener.repo_deleted)
         return super().tearDown()
 
     def test_add_user(self):
@@ -198,6 +202,7 @@ class UserObjectTest(rdiffweb.test.WebCase):
     def test_get_set(self):
         user = UserObject.add_user('larry', 'password')
         user.add().commit()
+        self.listener.repo_added.reset_mock()
 
         self.assertEqual('', user.email)
         self.assertEqual([], user.repo_objs)
@@ -208,14 +213,13 @@ class UserObjectTest(rdiffweb.test.WebCase):
         user.user_root = self.testcases
         user.refresh_repos()
         user.flush()
-        self.listener.user_updating.assert_called_with(
-            user, {'user_root': ['', self.testcases], 'repo_objs': [[], [ANY, ANY]]}
-        )
+        self.listener.user_updating.assert_called_with(user, {'user_root': ['', self.testcases]})
         self.listener.user_updated.assert_not_called()
         user.commit()
-        self.listener.user_updated.assert_called_with(
-            user, {'user_root': ['', self.testcases], 'repo_objs': [[], [ANY, ANY]]}
-        )
+        self.listener.user_updated.assert_called_with(user, {'user_root': ['', self.testcases]})
+        # Then repositories found on disk are published as added once committed.
+        self.assertEqual(self.listener.repo_added.call_count, 2)
+        self.listener.repo_deleted.assert_not_called()
         self.listener.user_updated.reset_mock()
         user = UserObject.get_user('larry')
         user.role = UserObject.ADMIN_ROLE
@@ -484,11 +488,18 @@ class UserObjectTest(rdiffweb.test.WebCase):
         RepoObject.query.delete()
         RepoObject(user=userobj, repopath='invalid').add().commit()
         self.assertEqual(['invalid'], sorted([r.name for r in userobj.repo_objs]))
+        self.listener.repo_added.reset_mock()
         # When updating the repository list without deletion
         userobj.refresh_repos()
         userobj.commit()
         # Then the list invlaid the invalid repo and new repos
         self.assertEqual(['broker-repo', 'invalid', 'testcases'], sorted([r.name for r in userobj.repo_objs]))
+        # Then only the new repositories are published as added.
+        self.assertEqual(
+            sorted(c.args[1] for c in self.listener.repo_added.call_args_list),
+            ['broker-repo', 'testcases'],
+        )
+        self.listener.repo_deleted.assert_not_called()
 
     def test_refresh_repos_with_delete(self):
         # Given a user with invalid repositories
@@ -496,12 +507,20 @@ class UserObjectTest(rdiffweb.test.WebCase):
         RepoObject.query.delete()
         RepoObject(user=userobj, repopath='invalid').add().commit()
         self.assertEqual(['invalid'], sorted([r.name for r in userobj.repo_objs]))
+        self.listener.repo_added.reset_mock()
+        self.listener.repo_deleted.reset_mock()
         # When updating the repository list without deletion
         userobj.refresh_repos(delete=True)
         userobj.commit()
         # Then the list invlaid the invalid repo and new repos
         userobj.expire()
         self.assertEqual(['broker-repo', 'testcases'], sorted([r.name for r in userobj.repo_objs]))
+        # Then new repositories are published as added and the invalid one as deleted.
+        self.assertEqual(
+            sorted(c.args[1] for c in self.listener.repo_added.call_args_list),
+            ['broker-repo', 'testcases'],
+        )
+        self.listener.repo_deleted.assert_called_once_with(userobj, 'invalid')
 
     def test_refresh_repos_with_single_repo(self):
         # Given a user with invalid repositories
@@ -513,6 +532,26 @@ class UserObjectTest(rdiffweb.test.WebCase):
         # Then the list invlaid the invalid repo and new repos
         userobj.expire()
         self.assertEqual([''], sorted([r.name for r in userobj.repo_objs]))
+
+    def test_refresh_repos_with_concurrent_insert(self):
+        # Given a user with no repository in database.
+        RepoObject.query.delete()
+        RepoObject.session.commit()
+        userobj = UserObject.get_user(self.USERNAME)
+        # Load the repository list (snapshot) before another request inserts repositories.
+        self.assertEqual([], [r.name for r in userobj.repo_objs])
+        # Given another request inserted the repositories on disk in the meantime.
+        for repopath in ['broker-repo', 'testcases']:
+            RepoObject.session.execute(
+                RepoObject.__table__.insert().values(UserID=userobj.id, RepoPath=repopath, keepdays='-1')
+            )
+        # When refreshing the repository list with the stale snapshot.
+        self.assertFalse(userobj.refresh_repos())
+        # Then the collection is refreshed before commit and contains both repositories once.
+        self.assertEqual(['broker-repo', 'testcases'], sorted([r.name for r in userobj.repo_objs]))
+        userobj.commit()
+        # Then nothing is published as added, since the other request already inserted them.
+        self.listener.repo_added.assert_not_called()
 
     def test_refresh_repos_with_empty_userroot(self):
         # Given a user with valid repositories relative to root
