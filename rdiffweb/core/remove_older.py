@@ -20,6 +20,7 @@ import cherrypy
 from cherrypy.process.plugins import SimplePlugin
 
 from rdiffweb.core import librdiff
+from rdiffweb.core.logging import log_context
 from rdiffweb.core.model import RepoObject
 
 _logger = logging.getLogger(__name__)
@@ -47,16 +48,17 @@ class RemoveOlder(SimplePlugin):
         # Create a generator to loop on repositories.
         # Loop on each repos.
         for repo in RepoObject.query.filter(RepoObject.keepdays > 0).all():
-            try:
-                # Check history date.
-                if not repo.last_backup_date:
-                    _logger.info("no backup dates for [%r]", repo.full_path)
-                    continue
-                d = librdiff.RdiffTime() - repo.last_backup_date
-                d = d.days + repo.keepdays
-                repo.remove_older(d)
-            except Exception:
-                _logger.exception("fail to remove older for user [%r] repo [%r]", repo.owner, repo)
+            with log_context(repo=repo):
+                try:
+                    # Check history date.
+                    if not repo.last_backup_date:
+                        _logger.info('no backup dates')
+                        continue
+                    d = librdiff.RdiffTime() - repo.last_backup_date
+                    d = d.days + repo.keepdays
+                    repo.remove_older(d)
+                except Exception:
+                    _logger.exception('failed to remove older')
 
 
 cherrypy.remove_older = RemoveOlder(cherrypy.engine)

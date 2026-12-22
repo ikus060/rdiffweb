@@ -21,6 +21,7 @@ from cherrypy.process.plugins import DropPrivileges
 from cherrypy_foundation.logging import setup_logging
 
 from rdiffweb.core.librdiff import find_rdiff_backup
+from rdiffweb.core.logging import install_context_formatter
 from rdiffweb.rdw_app import RdiffwebApp
 
 # Define logger for this module
@@ -35,6 +36,7 @@ def main(args=None, app_class=RdiffwebApp):
     # Configure logging
     log_level = "DEBUG" if cfg.debug else cfg.log_level
     setup_logging(log_file=cfg.log_file, log_access_file=cfg.log_access_file, level=log_level)
+    install_context_formatter()
     # Adjust verbosity for jinjax unless debug mode is explicitly enabled.
     if not cfg.debug:
         logging.getLogger('jinjax').setLevel(logging.INFO)
