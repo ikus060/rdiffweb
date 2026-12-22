@@ -19,6 +19,7 @@ from io import open
 from unittest.mock import MagicMock
 
 import cherrypy
+from sqlalchemy.exc import IntegrityError
 
 import rdiffweb.test
 from rdiffweb.core.model import Token, UserObject
@@ -118,18 +119,35 @@ class TokenTest(rdiffweb.test.WebCase):
         finally:
             cfg.max_access_tokens = original_limit
 
+    def _add_duplicate_token(self, username, name):
+        """
+        Attempt to persist an access token for the given user from a fresh session.
+
+        The user's `tokens` collection is not loaded: loading it would bring the
+        already persisted Token into this session and SQLAlchemy would warn about the
+        identity conflict. The token is attached by `userid`, so only the database
+        constraint decides whether the duplicate is accepted.
+        """
+        UserObject.session.remove()
+        userobj = UserObject.get_user(username)
+        token = Token(name=name, userid=userobj.id, hash_token='')
+        token.add()
+
     def test_add_access_token_duplicate_name(self):
         # Given a user with an existing token
         userobj = UserObject.get_user(self.USERNAME)
         userobj.add_access_token('test')
         userobj.commit()
         self.assertEqual(1, Token.query.filter(Token.userid == userobj.id).count())
-        # When adding a new token with the same name
-        with self.assertRaises(ValueError):
-            userobj.add_access_token('test')
-            userobj.commit()
-        userobj.rollback()
+        # When adding a new token with the same name from a fresh session
+        # Then an error is raised
+        with self.assertRaises(IntegrityError) as ctx:
+            self._add_duplicate_token(self.USERNAME, 'test')
+            UserObject.session.commit()
+        self.assertIn(ctx.exception.constraint.name, ['token_name_index', 'tokens_pkey'])
+        UserObject.session.rollback()
         # Then token is not created
+        userobj = UserObject.get_user(self.USERNAME)
         self.assertEqual(1, Token.query.filter(Token.userid == userobj.id).count())
         # Then an email is not sent.
         self.listener.access_token_added.assert_called_once_with(userobj, 'test')

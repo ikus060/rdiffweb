@@ -38,7 +38,7 @@ from sqlalchemy import (
     not_,
     true,
 )
-from sqlalchemy.exc import IntegrityError, NoResultFound
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Session, object_session, relationship, validates
 
@@ -356,18 +356,16 @@ class UserObject(MessageMixin, Base):
             raise ValueError(_("Maximum number of access tokens (%d) reached.") % cfg.max_access_tokens)
         # Generate a random token
         token = ''.join(secrets.choice(string.ascii_lowercase) for i in range(length))
-        # Store hash token
-        try:
-            token_obj = Token(
-                name=name,
-                hash_token=hash_password(token),
-                expiration_time=expiration_time,
-                scope=scope,
-            )
-            self.tokens.append(token_obj)
-            self.flush()
-        except IntegrityError:
-            raise ValueError(_("Duplicate token name: %s") % name)
+        # Store hash token.
+        # Duplicate name is reported by the `tokens_pkey` constraint.
+        token_obj = Token(
+            name=name,
+            hash_token=hash_password(token),
+            expiration_time=expiration_time,
+            scope=scope,
+        )
+        self.tokens.append(token_obj)
+        self.flush()
         return token
 
     def valid_user_root(self):
