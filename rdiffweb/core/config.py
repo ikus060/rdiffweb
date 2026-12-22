@@ -142,6 +142,12 @@ def _time(value):
     return value
 
 
+def _optional_time(value):
+    if not value or value.lower() == 'none':
+        return None
+    return _time(value)
+
+
 def _encryption_key(value):
     # Absolute path means key file, otherwise value is a hex key
     if os.path.isabs(value):
@@ -746,9 +752,9 @@ def get_parser():
 
     parser.add(
         '--disk-usage-time',
-        type=_time,
-        metavar='TIME',
-        help="Time when to execute disk usage analysis.",
+        type=_optional_time,
+        metavar='TIME|none',
+        help="Time when to execute disk usage analysis. Use 'none' to disable.",
         default='02:00',
     )
 

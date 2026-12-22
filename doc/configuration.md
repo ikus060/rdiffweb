@@ -131,6 +131,12 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 
     pip install psycopg2-binary
 
+## Configure disk usage analysis
+
+| Option | Description | Example |
+| --- | --- | --- |
+| disk-usage-time | Daily time to analyze disk usage. Defaults to `02:00`. Set to `none` or leave blank in the configuration file to disable scheduled and initial disk-usage scans. | 02:00 or none |
+
 ## Configure LDAP Authentication
 
 Rdiffweb may integrates with LDAP server to support user authentication.
