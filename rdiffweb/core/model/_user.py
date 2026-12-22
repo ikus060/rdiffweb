@@ -42,6 +42,8 @@ from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Session, object_session, relationship, validates
 
+from rdiffweb.core.logging import log_context
+
 from ._callbacks import add_post_commit_tasks
 from ._message import AUDIT_IGNORE, Message, MessageMixin, get_model_changes
 from ._repo import RepoObject
@@ -86,34 +88,38 @@ def delete_user_with_data(userid, ctx):
     """
     Job to delete user with all data.
     """
-    try:
-        userobj = UserObject.get_user(userid)
-        username = userobj.username
-    except Exception:
-        logger.warning("deleting user id [%s] failed", userid, exc_info=True)
-        UserObject.session.rollback()
-        raise
+    with log_context(userid=userid):
+        try:
+            userobj = UserObject.get_user(userid)
+            if userobj is None:
+                raise LookupError(f'user id {userid} does not exist')
+        except Exception:
+            logger.warning('deleting user failed', exc_info=True)
+            UserObject.session.rollback()
+            raise
 
-    try:
-        with ctx.use():
-            # Let start by deleting all repositories from disk.
-            logger.info('deleting user [%s] with data', username)
-            for repoobj in userobj.repo_objs:
-                logger.info('deleting repository [%s]', repoobj.display_name)
-                repoobj.delete_repo()
-                repoobj.commit()
-            # Finish by deleting the user it self.
-            userobj.delete()
-            userobj.commit()
-            logger.info('user [%s] deleted', username)
-    except Exception:
-        logger.warning("deleting user [%s] failed", username, exc_info=True)
-        UserObject.session.rollback()
-        userobj.add_message(Message(body=gettext("Deletion of user failed"), type=Message.TYPE_EVENT))
-        userobj.commit()
-        raise
-    finally:
-        UserObject.session.rollback()
+        with log_context(user=userobj):
+            try:
+                with ctx.use():
+                    # Let start by deleting all repositories from disk.
+                    logger.info('deleting user with data')
+                    for repoobj in userobj.repo_objs:
+                        with log_context(repo=repoobj):
+                            logger.info('deleting repository')
+                            repoobj.delete_repo()
+                            repoobj.commit()
+                    # Finish by deleting the user itself.
+                    userobj.delete()
+                    userobj.commit()
+                    logger.info('user deleted')
+            except Exception:
+                logger.warning('deleting user failed', exc_info=True)
+                UserObject.session.rollback()
+                userobj.add_message(Message(body=gettext("Deletion of user failed"), type=Message.TYPE_EVENT))
+                userobj.commit()
+                raise
+            finally:
+                UserObject.session.rollback()
 
 
 class UserObject(MessageMixin, Base):

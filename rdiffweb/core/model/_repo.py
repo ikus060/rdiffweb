@@ -29,6 +29,7 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Session, relationship, validates
 
 from rdiffweb.core.librdiff import AccessDeniedError, DoesNotExistError, RdiffRepo
+from rdiffweb.core.logging import log_context
 
 from ._callbacks import add_post_commit_tasks
 from ._message import AUDIT_IGNORE, Message, MessageMixin
@@ -48,52 +49,63 @@ def case_wrapper(*whens, else_=None):
 
 def delete_repo_path(repoid, path):
     """Job used to delete a repository path."""
-    # Make sure to start from a clean session.
-    cherrypy.db.clear_sessions()
-    repoobj = None
-    display_name = 'none'
-    try:
-        repoobj = RepoObject.query.filter(RepoObject.id == repoid).one()
-        display_name = repoobj.get_logical_path(path)
-        # Delete data on disk.
-        repoobj.delete_path(path)
-        # Log success
-        repoobj.add_message(
-            Message(
-                body=_("Deletion of file path '%s' completed successfully.") % display_name, type=Message.TYPE_EVENT
-            )
-        )
-        repoobj.commit()
-    except Exception as e:
+    with log_context(repoid=repoid):
+        # Make sure to start from a clean session.
         cherrypy.db.clear_sessions()
-        # Log failure
-        if repoobj is not None:
-            repoobj.add_message(
-                Message(body=_("Deletion of file path '%s' failed: %s") % (display_name, e), type=Message.TYPE_EVENT)
-            )
-            repoobj.commit()
-        raise
-    finally:
-        cherrypy.db.clear_sessions()
+        repoobj = None
+        display_name = 'none'
+        try:
+            repoobj = RepoObject.query.filter(RepoObject.id == repoid).one()
+            with log_context(repo=repoobj):
+                display_name = repoobj.get_logical_path(path)
+                # Delete data on disk.
+                repoobj.delete_path(path)
+                # Log success
+                repoobj.add_message(
+                    Message(
+                        body=_("Deletion of file path '%s' completed successfully.") % display_name,
+                        type=Message.TYPE_EVENT,
+                    )
+                )
+                repoobj.commit()
+        except Exception as e:
+            cherrypy.db.clear_sessions()
+            # Log failure
+            if repoobj is not None:
+                repoobj.add_message(
+                    Message(
+                        body=_("Deletion of file path '%s' failed: %s") % (display_name, e),
+                        type=Message.TYPE_EVENT,
+                    )
+                )
+                repoobj.commit()
+            raise
+        finally:
+            cherrypy.db.clear_sessions()
 
 
 def delete_repo(repoid):
     """Job used to delete a repository."""
-    # Make sure to start from a clean session.
-    cherrypy.db.clear_sessions()
-    try:
-        repoobj = RepoObject.query.filter(RepoObject.id == repoid).one()
-        # Delete data on disk.
-        repoobj.delete_repo()
-        repoobj.commit()
-    except Exception as e:
+    with log_context(repoid=repoid):
+        # Make sure to start from a clean session.
         cherrypy.db.clear_sessions()
-        if repoobj is not None:
-            repoobj.add_message(Message(body=_("Deletion of repository failed: %s") % (e,), type=Message.TYPE_EVENT))
-            repoobj.commit()
-        raise
-    finally:
-        cherrypy.db.clear_sessions()
+        repoobj = None
+        try:
+            repoobj = RepoObject.query.filter(RepoObject.id == repoid).one()
+            with log_context(repo=repoobj):
+                # Delete data on disk.
+                repoobj.delete_repo()
+                repoobj.commit()
+        except Exception as e:
+            cherrypy.db.clear_sessions()
+            if repoobj is not None:
+                repoobj.add_message(
+                    Message(body=_("Deletion of repository failed: %s") % (e,), type=Message.TYPE_EVENT)
+                )
+                repoobj.commit()
+            raise
+        finally:
+            cherrypy.db.clear_sessions()
 
 
 def _split_path(path):
