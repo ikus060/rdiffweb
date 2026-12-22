@@ -335,6 +335,12 @@ class UserObject(MessageMixin, Base):
         Add the given key to the user. Adding the key to his `authorized_keys`
         file if it exists and adding it to database.
         """
+        cfg = cherrypy.tree.apps[''].cfg
+        key_count = (
+            SshKey.query.filter(SshKey.userid == self.id).count() if self.id is not None else len(self.authorizedkeys)
+        )
+        if key_count >= cfg.max_ssh_keys:
+            raise ValueError(_("Maximum number of SSH keys (%d) reached.") % cfg.max_ssh_keys)
         logger.info("add key [%s] to [%s] database", key, self.username)
         sshkey = SshKey.from_authorizedkey(data=key, comment=comment)
         self.authorizedkeys.append(sshkey)

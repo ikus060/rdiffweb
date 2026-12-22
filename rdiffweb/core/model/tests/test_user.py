@@ -357,6 +357,26 @@ class UserObjectTest(rdiffweb.test.WebCase):
             userobj, "3c:99:ed:a7:82:a8:71:09:2c:15:3d:78:4a:8c:11:99", "ikus060@ikus060-t530"
         )
 
+    def test_add_authorizedkey_limit(self):
+        # Given a user at the configured SSH-key limit
+        userobj = UserObject.get_user(self.USERNAME)
+        cfg = cherrypy.tree.apps[''].cfg
+        original_limit = cfg.max_ssh_keys
+        cfg.max_ssh_keys = 1
+        try:
+            key = self._read_ssh_key()
+            userobj.add_authorizedkey(key)
+            userobj.commit()
+
+            # When adding another SSH key
+            with self.assertRaisesRegex(ValueError, r'Maximum number of SSH keys \(1\) reached'):
+                userobj.add_authorizedkey(key)
+
+            # Then no SSH key beyond the configured maximum is created
+            self.assertEqual(1, len(list(userobj.authorizedkeys)))
+        finally:
+            cfg.max_ssh_keys = original_limit
+
     def test_add_authorizedkey_duplicate(self):
         # Read the pub key
         key = self._read_ssh_key()

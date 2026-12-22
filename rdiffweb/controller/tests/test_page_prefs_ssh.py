@@ -499,6 +499,31 @@ class ApiSshKeysTest(rdiffweb.test.WebCase):
             self.assertStatus(403)
 
 
+class PagePrefSshKeysLimitTest(rdiffweb.test.WebCase):
+    login = True
+    default_config = {'max-ssh-keys': 1}
+
+    def test_warn_when_ssh_key_limit_reached(self):
+        # Given a user who already has the configured maximum number of SSH keys
+        user = UserObject.get_user(self.USERNAME)
+        user.add_authorizedkey(SSHKEY_TEST, comment='first-key')
+        user.commit()
+
+        # When the user attempts to add another SSH key
+        self.getPage(
+            f'{PREFS_SSHKEYS}/add',
+            method='POST',
+            body={'action': 'add', 'title': 'second-key', 'key': SSHKEY_TEST},
+        )
+        user.expire()
+        self.assertStatus(303)
+        self.getPage(PREFS_SSHKEYS)
+
+        # Then the page warns the user and does not add the extra key
+        self.assertInBody('Maximum number of SSH keys (1) reached.')
+        self.assertEqual(1, len(list(user.authorizedkeys)))
+
+
 class PagePrefSshKeysWithSSHKeyDisabled(rdiffweb.test.WebCase):
     login = True
 
