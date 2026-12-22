@@ -1,0 +1,4 @@
+bad-whatis-entry [usr/share/man/man1/rdiffweb.1.gz]
+image-file-in-usr-lib [usr/lib/python3/dist-packages/rdiffweb/static/header-logo.png]
+image-file-in-usr-lib [usr/lib/python3/dist-packages/rdiffweb/static/login-bg.jpg]
+package-contains-documentation-outside-usr-share-doc [usr/lib/python3/dist-packages/rdiffweb/static/robots.txt]
