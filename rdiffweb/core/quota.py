@@ -21,6 +21,7 @@ import cherrypy
 import psutil
 from cherrypy.process.plugins import SimplePlugin
 
+from rdiffweb.core.jail import child_env
 from rdiffweb.core.model import UserObject
 
 logger = logging.getLogger(__name__)
@@ -55,12 +56,14 @@ class QuotaPlugin(SimplePlugin):
         self.start()
 
     def _exec(self, cmd, userobj, quota=None):
-        env = {
-            "RDIFFWEB_USERID": str(userobj.id),
-            "RDIFFWEB_USERNAME": userobj.username,
-            "RDIFFWEB_USERROOT": userobj.user_root,
-            "RDIFFWEB_ROLE": str(userobj.role),
-        }
+        env = child_env(
+            {
+                "RDIFFWEB_USERID": str(userobj.id),
+                "RDIFFWEB_USERNAME": userobj.username,
+                "RDIFFWEB_USERROOT": userobj.user_root,
+                "RDIFFWEB_ROLE": str(userobj.role),
+            }
+        )
         if quota is not None:
             env["RDIFFWEB_QUOTA"] = str(quota)
         return subprocess.run(

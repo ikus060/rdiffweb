@@ -6,6 +6,7 @@ Build-Depends:
  debhelper-compat (= 13),
  dh-python,
  dh-sequence-python3,
+ bubblewrap <!nocheck>,
  chromium-driver <!nocheck>,
  lsb-release,
  pybuild-plugin-pyproject,
@@ -52,6 +53,7 @@ Package: rdiffweb
 Architecture: all
 Depends:
  bootstrap-icons,
+ bubblewrap,
  libjs-bootstrap5,
  libjs-chart.js,
  libjs-jquery,

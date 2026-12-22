@@ -91,6 +91,14 @@ You should read the [Documentation](https://www.ikus-soft.com/archive/rdiffweb/d
 
 **Pypi**
 
+Rdiffweb requires the `bubblewrap` (`bwrap`) and `rdiff-backup` system
+executables on `PATH`. The `rdiff-backup` package must also provide
+`rdiff-backup-delete`. Install these using your operating system's package
+manager before installing Rdiffweb (for example, `apt install bubblewrap
+rdiff-backup` on Debian/Ubuntu). Install the optional `rdiffmount` provider
+packages if you use those cloud integrations. The Debian package installs the
+core executable dependencies automatically.
+
     pip install rdiffweb
 
 ## Newsletter
