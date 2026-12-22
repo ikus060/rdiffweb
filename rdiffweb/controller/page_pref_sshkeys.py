@@ -58,7 +58,11 @@ class SshForm(DbForm):
         _('Public Key'),
         widget=TextArea(),
         description=_("Begins with ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, etc."),
-        validators=[validators.data_required(), validate_key],
+        validators=[
+            validators.data_required(),
+            validators.length(max=16 * 1024, message=_('Key too long.')),
+            validate_key,
+        ],
         render_kw={"placeholder": _("ssh-ed25519 AAAA... or ssh-rsa AAAA...")},
     )
 

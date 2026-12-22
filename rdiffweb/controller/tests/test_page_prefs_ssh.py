@@ -91,6 +91,25 @@ class PagePrefSshKeysTest(rdiffweb.test.WebCase):
         self.assertInBody("Duplicate key.")
         self.assertEqual(1, len(list(user.authorizedkeys)))
 
+    def test_add_key_too_long(self):
+        # Given an authenticated user without any SSH keys
+        user = UserObject.get_user('admin')
+        for key in user.authorizedkeys:
+            user.delete_authorizedkey(key.fingerprint)
+        user.commit()
+        self.assertEqual(0, len(list(user.authorizedkeys)))
+
+        # When submitting a key that exceeds the 16 KiB field limit
+        oversized_key = SSHKEY_TEST + ('x' * (16 * 1024))
+        self._add_ssh_key("oversized-key", oversized_key)
+        user.expire()
+        self.assertStatus(303)
+        self.getPage(PREFS_SSHKEYS)
+
+        # Then validation reports the limit and the key is not stored
+        self.assertInBody('Key too long.')
+        self.assertEqual(0, len(list(user.authorizedkeys)))
+
     def test_add_invalid(self):
         # Delete existing keys
         user = UserObject.get_user('admin')
