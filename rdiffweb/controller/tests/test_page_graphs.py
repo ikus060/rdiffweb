@@ -28,6 +28,14 @@ class GraphsTest(rdiffweb.test.WebCase):
         self.getPage(url_for('graphs', self.USERNAME, self.REPO, ''))
         self.assertStatus('200 OK')
 
+    def test_graph_limit_over_90_is_rejected(self):
+        # Given an authenticated user with a repository
+        # When requesting more than the supported 90 graph entries
+        self.getPage(f'/graphs/{self.USERNAME}/{self.REPO}/?limit=91')
+
+        # Then the invalid limit is rejected with HTTP 400
+        self.assertStatus(400)
+
     def test_graph_selenium(self):
         with self.selenium() as driver:
             # When browsing graph

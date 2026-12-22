@@ -48,7 +48,7 @@ class GraphsPage:
     @cherrypy.tools.jinja2(template="graphs.html")
     @cherrypy.expose()
     def default(self, path, limit='7', **kwargs):
-        limit = validate_int(limit, min=1)
+        limit = validate_int(limit, min=1, max=90)
         repo_obj = RepoObject.get_repo(path)
         data = Data(repo_obj, limit)
 
