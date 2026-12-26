@@ -150,6 +150,7 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 | gdrive-client-id / gdrive-client-secret | OAuth client credentials for Google Drive. | Set by your Google OAuth application |
 | gmail-client-id / gmail-client-secret | OAuth client credentials for Gmail. | Set by your Google OAuth application |
 | outlook-client-id / outlook-client-secret | OAuth client credentials for Outlook / Microsoft 365. | Set by your Microsoft application |
+| onedrive-client-id / onedrive-client-secret | OAuth client credentials for OneDrive. | Set by your Microsoft application |
 
 Keep OAuth client secrets private. Each provider only uses its corresponding OAuth client credentials.
 
