@@ -56,6 +56,8 @@ class LogsPage:
             return repo_obj.backup_log
         elif file == 'restore.log':
             return repo_obj.restore_log
+        elif file == 'provider.log':
+            return repo_obj.provider_log
         else:
             raise cherrypy.HTTPError(404, 'invalid file')
 

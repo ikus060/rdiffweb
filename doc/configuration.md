@@ -131,6 +131,16 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 
     pip install psycopg2-binary
 
+## Configure cloud-provider backups
+
+| Option | Description | Example |
+| --- | --- | --- |
+| encryption-key | Hex key (16, 24, or 32 decoded bytes) or absolute path to a file containing it. Required for cloud-provider credentials. | /etc/rdiffweb/encryption.key |
+| provider-runner-time | Daily time to run cloud-provider backups. | 03:00 |
+| gdrive-client-id / gdrive-client-secret | OAuth client credentials for Google Drive. | Set by your Google OAuth application |
+
+Keep OAuth client secrets private. Google Drive OAuth options are used only by that provider.
+
 ## Configure disk usage analysis
 
 | Option | Description | Example |

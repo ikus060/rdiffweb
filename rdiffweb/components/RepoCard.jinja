@@ -74,6 +74,20 @@
         <RdwIcon value="bi-sliders" class="me-1" />
         {%- trans %}Settings{% endtrans %}
       </a>
+      {% if repo.provider %}
+        {% set is_configured = repo.provider.is_credentials_configured %}
+        <form method="post"
+              action="{{ url_for('backup', repo) }}"
+              {% if not is_configured %}title="{% trans %}Connect the cloud service before starting a backup.{% endtrans %}" data-bs-toggle="tooltip"{% endif %}>
+          <button class="btn btn-primary btn-sm btn-refresh"
+                  id="rdw-btn-backup"
+                  type="submit"
+                  {% if not is_configured %}disabled{% endif %}>
+            <RdwIcon value="bi-cloud-arrow-up" class="me-1" />
+            {%- trans %}Start backup{% endtrans %}
+          </button>
+        </form>
+      {% endif %}
     </div>
   </div>
 </div>
