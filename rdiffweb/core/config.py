@@ -944,6 +944,18 @@ def get_parser():
         default='',
     )
 
+    # OneDrive OAuth options
+    parser.add_argument(
+        '--onedrive-client-id',
+        help='OAuth client ID for OneDrive backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--onedrive-client-secret',
+        help='OAuth client secret for OneDrive backups.',
+        default='',
+    )
+
     parser.add_argument('--version', action='version', version='%(prog)s ' + __version__)
 
     # Here we append a list of arguments for each locale.
