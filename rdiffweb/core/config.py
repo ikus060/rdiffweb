@@ -932,6 +932,18 @@ def get_parser():
         default='',
     )
 
+    # Outlook OAuth options
+    parser.add_argument(
+        '--outlook-client-id',
+        help='OAuth client ID for Outlook backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--outlook-client-secret',
+        help='OAuth client secret for Outlook backups.',
+        default='',
+    )
+
     parser.add_argument('--version', action='version', version='%(prog)s ' + __version__)
 
     # Here we append a list of arguments for each locale.
