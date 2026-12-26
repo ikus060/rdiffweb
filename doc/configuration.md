@@ -149,6 +149,7 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 | provider-runner-time | Daily time to run cloud-provider backups. | 03:00 |
 | gdrive-client-id / gdrive-client-secret | OAuth client credentials for Google Drive. | Set by your Google OAuth application |
 | gmail-client-id / gmail-client-secret | OAuth client credentials for Gmail. | Set by your Google OAuth application |
+| outlook-client-id / outlook-client-secret | OAuth client credentials for Outlook / Microsoft 365. | Set by your Microsoft application |
 
 Keep OAuth client secrets private. Each provider only uses its corresponding OAuth client credentials.
 

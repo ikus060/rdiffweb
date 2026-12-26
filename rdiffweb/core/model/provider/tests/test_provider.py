@@ -187,7 +187,7 @@ class ProviderAvailabilityTest(rdiffweb.test.WebCase):
         providers = {p['name']: p for p in RepoProvider.list_providers()}
 
         # Then every provider is described with its name, label and missing dependencies
-        self.assertEqual({'gdrive', 'gmail'}, set(providers))
+        self.assertEqual({'gdrive', 'gmail', 'outlook'}, set(providers))
         for provider in providers.values():
             self.assertTrue(provider['display_name'])
             self.assertTrue(provider['description'])
