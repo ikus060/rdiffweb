@@ -908,6 +908,18 @@ def get_parser():
         default=None,
     )
 
+    # Google Drive options
+    parser.add_argument(
+        '--gdrive-client-id',
+        help='OAuth client ID for Google Drive backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--gdrive-client-secret',
+        help='OAuth client secret for Google Drive backups.',
+        default='',
+    )
+
     parser.add_argument('--version', action='version', version='%(prog)s ' + __version__)
 
     # Here we append a list of arguments for each locale.

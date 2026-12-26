@@ -41,6 +41,7 @@ Build-Depends:
  python3-wtforms <!nocheck>,
  python3-zxcvbn <!nocheck> | python3-python-zxcvbn-rs-py <!nocheck>,
  rdiff-backup <!nocheck>,
+ rdiffmount-gdrive <!nocheck>,
  xauth <!nocheck>,
  xvfb <!nocheck>,
 Rules-Requires-Root: no
@@ -54,6 +55,7 @@ Architecture: all
 Depends:
  bootstrap-icons,
  bubblewrap,
+ ca-certificates,
  libjs-bootstrap5,
  libjs-chart.js,
  libjs-jquery,
@@ -71,7 +73,9 @@ Depends:
  ${misc:Depends},
  ${python3:Depends},
 Suggests:
+ fuse3,
  python3-psycopg2,
+ rdiffmount-gdrive,
 Description: web interface to rdiff-backup repositories
  Rdiffweb is a web application that allows you to view repositories generated
  by rdiff-backup. The purpose of this application is to ease the management
