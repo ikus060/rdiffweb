@@ -920,6 +920,18 @@ def get_parser():
         default='',
     )
 
+    # Gmail OAuth options
+    parser.add_argument(
+        '--gmail-client-id',
+        help='OAuth client ID for Gmail backups.',
+        default='',
+    )
+    parser.add_argument(
+        '--gmail-client-secret',
+        help='OAuth client secret for Gmail backups.',
+        default='',
+    )
+
     parser.add_argument('--version', action='version', version='%(prog)s ' + __version__)
 
     # Here we append a list of arguments for each locale.

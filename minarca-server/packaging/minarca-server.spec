@@ -134,5 +134,6 @@ debbuild(
     suggests=[
         'fuse3',
         'rdiffmount-gdrive',
+        'rdiffmount-imap',
     ]
 )
