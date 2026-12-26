@@ -151,8 +151,11 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 | gmail-client-id / gmail-client-secret | OAuth client credentials for Gmail. | Set by your Google OAuth application |
 | outlook-client-id / outlook-client-secret | OAuth client credentials for Outlook / Microsoft 365. | Set by your Microsoft application |
 | onedrive-client-id / onedrive-client-secret | OAuth client credentials for OneDrive. | Set by your Microsoft application |
+| imap-allowed-servers | Comma- or whitespace-separated exact hostnames, IP addresses, CIDR ranges, or `public`. Required to enable the generic IMAP provider. | imap.example.com, 10.20.0.0/16 |
 
 Keep OAuth client secrets private. Each provider only uses its corresponding OAuth client credentials.
+
+The generic IMAP provider is disabled unless `imap-allowed-servers` is set. Wildcards and hostname suffix matching are not supported. A server is accepted if it exactly matches an allowed hostname, is an IP address in an allowed CIDR, or resolves entirely into allowed CIDRs. The `public` shortcut expands to public IPv4 and IPv6 ranges. Rdiffweb checks the destination before testing credentials and again before backup, with a three-second DNS timeout. This is a preflight check; use outbound firewall rules when a strict destination guarantee is required.
 
 ## Configure disk usage analysis
 

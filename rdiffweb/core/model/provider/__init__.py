@@ -49,9 +49,9 @@ def register_provider(provider_class):
 
 def load_providers():
     """Import provider modules so their classes register themselves."""
-    from . import _gdrive, _gmail, _onedrive, _outlook
+    from . import _gdrive, _gmail, _imap, _onedrive, _outlook
 
-    return (_gdrive, _gmail, _onedrive, _outlook)
+    return (_gdrive, _gmail, _imap, _onedrive, _outlook)
 
 
 DNS_RESOLUTION_TIMEOUT = 3.0
