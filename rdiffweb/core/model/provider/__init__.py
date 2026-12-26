@@ -49,17 +49,31 @@ def register_provider(provider_class):
 
 def load_providers():
     """Import provider modules so their classes register themselves."""
-    from . import _gdrive, _gmail, _onedrive, _outlook
+    from . import _gdrive, _gmail, _imap, _onedrive, _outlook
 
-    return (_gdrive, _gmail, _onedrive, _outlook)
+    return (_gdrive, _gmail, _imap, _onedrive, _outlook)
 
 
 DNS_RESOLUTION_TIMEOUT = 3.0
-_DNS_RESOLVER = ThreadPoolExecutor(max_workers=4, thread_name_prefix="resolve-hostname")
+_DNS_RESOLVER_WORKERS = 4
+_DNS_RESOLVER = ThreadPoolExecutor(max_workers=_DNS_RESOLVER_WORKERS, thread_name_prefix="resolve-hostname")
+# ThreadPoolExecutor has an unbounded work queue. This semaphore bounds all
+# outstanding DNS lookups, including work still running after a caller times out.
+_DNS_RESOLVER_SLOTS = threading.BoundedSemaphore(_DNS_RESOLVER_WORKERS)
 
 
 def _resolve_hostname(hostname, timeout=DNS_RESOLUTION_TIMEOUT):
-    future = _DNS_RESOLVER.submit(socket.getaddrinfo, hostname, None, type=socket.SOCK_STREAM)
+    if not _DNS_RESOLVER_SLOTS.acquire(blocking=False):
+        raise TimeoutError('DNS resolver capacity exhausted')
+    try:
+        future = _DNS_RESOLVER.submit(socket.getaddrinfo, hostname, None, type=socket.SOCK_STREAM)
+    except Exception:
+        _DNS_RESOLVER_SLOTS.release()
+        raise
+
+    # The worker owns its slot until actual completion. A timeout below only
+    # stops this caller waiting; it does not cancel a running getaddrinfo call.
+    future.add_done_callback(lambda _future: _DNS_RESOLVER_SLOTS.release())
     try:
         return future.result(timeout=timeout)
     except FutureTimeoutError as e:
