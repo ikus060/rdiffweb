@@ -47,6 +47,13 @@ def register_provider(provider_class):
     return provider_class
 
 
+def load_providers():
+    """Import provider modules so their classes register themselves."""
+    from . import _gdrive, _gmail
+
+    return (_gdrive, _gmail)
+
+
 DNS_RESOLUTION_TIMEOUT = 3.0
 _DNS_RESOLVER = ThreadPoolExecutor(max_workers=4, thread_name_prefix="resolve-hostname")
 

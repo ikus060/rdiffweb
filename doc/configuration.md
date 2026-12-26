@@ -131,6 +131,16 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 
     pip install psycopg2-binary
 
+## Configure service and security options
+
+| Option | Description | Example |
+| --- | --- | --- |
+| umask | Sets the process file-creation mask in octal. If unset, the parent process umask is used. | 0022 |
+| ssl-certificate | Path to a TLS certificate for CherryPy HTTPS. A reverse proxy is generally preferred. | /etc/ssl/certs/rdiffweb.pem |
+| ssl-private-key | Path to the matching TLS private key. | /etc/ssl/private/rdiffweb.key |
+| user | Run the server as this user or numeric UID. Changing user requires starting as root; otherwise the process continues as the original user. | rdiffweb |
+| group | Run the server with this group or numeric GID. Changing group requires starting as root. | rdiffweb |
+
 ## Configure cloud-provider backups
 
 | Option | Description | Example |
@@ -138,8 +148,9 @@ You may need to install additional dependencies to connect to PostgreSQL. Step t
 | encryption-key | Hex key (16, 24, or 32 decoded bytes) or absolute path to a file containing it. Required for cloud-provider credentials. | /etc/rdiffweb/encryption.key |
 | provider-runner-time | Daily time to run cloud-provider backups. | 03:00 |
 | gdrive-client-id / gdrive-client-secret | OAuth client credentials for Google Drive. | Set by your Google OAuth application |
+| gmail-client-id / gmail-client-secret | OAuth client credentials for Gmail. | Set by your Google OAuth application |
 
-Keep OAuth client secrets private. Google Drive OAuth options are used only by that provider.
+Keep OAuth client secrets private. Each provider only uses its corresponding OAuth client credentials.
 
 ## Configure disk usage analysis
 
