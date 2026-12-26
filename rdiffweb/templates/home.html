@@ -45,6 +45,16 @@
     {% set overall_color = "warning" %}
     {% set overall_icon = "bi-slash-circle" %}
     {% set overall_subtitle = _('%(count)s overdue', count=total_overdue) %}
+  {% elif total_inactive > 0 %}
+    {% set overall_label = _('Inactive') %}
+    {% set overall_color = "warning" %}
+    {% set overall_icon = "bi-slash-circle" %}
+    {% set overall_subtitle = _('%(count)s inactive', count=total_inactive) %}
+  {% elif total_incomplete > 0 %}
+    {% set overall_label = _('Incomplete') %}
+    {% set overall_color = "warning" %}
+    {% set overall_icon = "bi-exclamation-triangle" %}
+    {% set overall_subtitle = _('%(count)s incomplete', count=total_incomplete) %}
   {% elif total_in_progress > 0 %}
     {% set overall_label = _('In Progress') %}
     {% set overall_color = "info" %}
@@ -69,7 +79,7 @@
     <div class="col-6 col-xxl-3">
       <KpiCard :title="_('Repositories')"
                :value="total_repo"
-               :subtitle="_('%(ok)s healthy · %(other)s needs attentions', ok=total_ok + total_in_progress, other=total_broken + total_interrupted + total_overdue)"
+               :subtitle="_('%(ok)s healthy · %(other)s needs attentions', ok=total_ok + total_in_progress, other=total_broken + total_interrupted + total_overdue + total_inactive + total_incomplete)"
                color="secondary"
                icon="bi-hdd-stack" />
     </div>
@@ -132,10 +142,22 @@
     </div>
   {% endif %}
   {# Repositories card #}
-  <h3 class="fw-bold mb-3">
-    <RdwIcon value="bi-archive" class="me-1" />
-    {%- trans %}Repositories{% endtrans %}
-  </h3>
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <h3 class="fw-bold mb-3">
+      <RdwIcon value="bi-archive" class="me-1" />
+      {%- trans %}Repositories{% endtrans %}
+    </h3>
+    <div class="text-end">
+      <button id="rdw-btn-add-repo"
+              type="button"
+              class="btn btn-primary mb-2"
+              data-bs-toggle="modal"
+              data-bs-target="#rdw-add-repo-modal">
+        <RdwIcon value="bi-plus me-1" />
+        {%- trans %}Backup a cloud service{% endtrans %}
+      </button>
+    </div>
+  </div>
   <div class="row g-3 mb-4">
     {% for repo in repo_objs | sort(attribute='name') %}
       <RepoCard :repo="repo" class="col-12 col-xl-6 col-xxl-4" />
@@ -154,4 +176,17 @@
       </RdwEmpty>
     </div>
   {% endif %}
+  {# Add new repo #}
+  <form method="post" action="#">
+    <ModalDialog id="rdw-add-repo-modal"
+                 :title="_('Backup a cloud service')"
+                 :submit="_('Continue')"
+                 :show="form.error_message">
+      {% if form.error_message %}<p class="text-danger">{{ form.error_message }}</p>{% endif %}
+      <p class="text-secondary small">
+        {% trans %}Choose a unique name and select the cloud service to back up. You will connect your account in the next step.{% endtrans %}
+      </p>
+      <cf:Fields form={{ form }} />
+    </ModalDialog>
+  </form>
 {% endblock content %}

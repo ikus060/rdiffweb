@@ -725,6 +725,15 @@ class BackupLogEntry(LogEntry):
         return None
 
 
+class ProviderLogEntry(LogEntry):
+    PREFIX = b'provider.'
+    SUFFIXES = [b'.log']
+
+    @staticmethod
+    def on_date_error(e):
+        return None
+
+
 class MetadataKeys:
     """
     Provide a view on metadata dict keys. See MetadataDict#keys()
@@ -853,6 +862,13 @@ class RdiffRepo(object):
         Return the location of the backup log.
         """
         return BackupLogEntry(self, b'backup.log')
+
+    @property
+    def provider_log(self):
+        """
+        Return the location of the provider log.
+        """
+        return ProviderLogEntry(self, b'provider.log')
 
     def delete_path(self, path):
         """
@@ -1243,9 +1259,13 @@ class RdiffRepo(object):
                     _("Permissions denied"),
                 )
             try:
-                p = psutil.Process(pid)
-                if any('rdiff-backup' in c for c in p.cmdline()):
-                    return ('in_progress', _('A backup is currently in progress to this repository.'), _("In Progress"))
+                process = psutil.Process(pid)
+                if any('rdiff-backup' in command for command in process.cmdline()):
+                    return (
+                        'in_progress',
+                        _('A backup is currently in progress to this repository.'),
+                        _('In Progress'),
+                    )
             except psutil.NoSuchProcess:
                 logger.debug('pid [%s] does not exists', pid)
 
