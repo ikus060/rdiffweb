@@ -140,7 +140,7 @@ class UserObject(MessageMixin, Base):
     ENABLED_MFA = 1
 
     # Regex pattern to be used for validation.
-    PATTERN_EMAIL = r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,4}$"
+    PATTERN_EMAIL = r"^[a-z0-9._%+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,4}$"
     PATTERN_FULLNAME = r"""[^!"#$%&()*+,./:;<=>?@[\]_{|}~]+$"""
     PATTERN_USERNAME = r"^[a-zA-Z][a-zA-Z0-9_.\-]+$"
 
