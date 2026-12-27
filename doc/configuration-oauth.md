@@ -34,6 +34,8 @@ The following settings are available for OAuth integration with Rdiffweb:
 | `--oauth-token-url` (Required)        | The token endpoint URL for obtaining access tokens. Example: `https://oauth2.googleapis.com/token` |
 | `--oauth-userinfo-url` (Required)     | The user information endpoint URL for retrieving user profile data. Example: `https://www.googleapis.com/oauth2/v2/userinfo` |
 | `--oauth-scope`                      | The OAuth scopes to request. Common scopes include `openid`, `profile`, and `email`. Multiple scopes should be space-separated. Default: `openid profile email` |
+| `--oauth-provider-name`              | Friendly name shown for the configured OAuth provider. | `Company Login` |
+| `--oauth-required-claims`             | Requires claim/value pairs from the provider. Use `<claim> <value>`; repeat the option or supply a comma/space-separated list. | `email_verified true` |
 
 ## Creating or Updating Users from OAuth
 
