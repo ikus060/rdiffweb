@@ -1,3 +1,9 @@
+rdiffweb (7.2.4-1) unstable; urgency=medium
+
+  * ui: limit public key input to 16 KiB
+
+ -- Patrik Dufresne <patrik@ikus-soft.com>  Mon, 28 Dec 2026 08:33:43 -0500
+
 rdiffweb (7.2.3-1) unstable; urgency=medium
 
   * librdiff: block repository access through symlinks #402

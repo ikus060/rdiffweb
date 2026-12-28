@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [7.2.4](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.4) - 2026-12-28
+
+<small>[Compare with 7.2.3](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.3...7.2.4)</small>
+
+### Misc
+
+- ui: limit public key input to 16 KiB ([d103f3a](https://gitlab.com/ikus-soft/rdiffweb/commit/d103f3a78b42b90f40f6199f826dfef22a60495b) by Patrik Dufresne).
+
 ## [7.2.3](https://gitlab.com/ikus-soft/rdiffweb/tags/7.2.3) - 2026-12-16
 
 <small>[Compare with 7.2.2](https://gitlab.com/ikus-soft/rdiffweb/compare/7.2.2...7.2.3)</small>
