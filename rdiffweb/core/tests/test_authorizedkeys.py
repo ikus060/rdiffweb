@@ -42,14 +42,12 @@ class AuthorizedKeysTest(unittest.TestCase):
             # Remove key from file
             authorizedkeys.add(tempfilename, key)
 
-            # Read the file again.
-            keys = list(authorizedkeys.read(tempfilename))
-            self.assertEqual(6, len(keys))
-
-            # Check data
-            self.assertEqual('ssh-rsa', keys[5].keytype)
-            self.assertEqual('AAAAA', keys[5].key)
-            self.assertEqual('bobo@computer', keys[5].comment)
+            # Verify the appended key.
+            with open(tempfilename, 'r', encoding='utf-8') as f:
+                appended_key = authorizedkeys.AuthorizedKey(f.readlines()[-1])
+            self.assertEqual('ssh-rsa', appended_key.keytype)
+            self.assertEqual('AAAAA', appended_key.key)
+            self.assertEqual('bobo@computer', appended_key.comment)
         finally:
             os.remove(tempfilename)
 
@@ -83,19 +81,6 @@ class AuthorizedKeysTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             authorizedkeys.check_publickey('123445342')
 
-    def test_exists(self):
-        filename = importlib.resources.files(__package__) / 'test_authorized_keys'
-        # Check if key exists.
-        key = authorizedkeys.AuthorizedKey(
-            options=False, keytype='ssh-rsa', key='AAAAB3NzaC1yc2EAAAADAQABAAUGK', comment='bobo@computer'
-        )
-        self.assertTrue(authorizedkeys.exists(filename, key))
-        # Check with different type.
-        key = authorizedkeys.AuthorizedKey(
-            options=False, keytype='ssh-dss', key='AAAAB3NzaC1yc2EAAAADAQABAAUGK', comment='bobo@computer'
-        )
-        self.assertFalse(authorizedkeys.exists(filename, key))
-
     def test_unicode(self):
         options = 'command="bash",no-user-rc'
         key = authorizedkeys.AuthorizedKey(options=options, keytype='ssh-rsa', key='AAAAA', comment='bobo@computer')
@@ -111,66 +96,33 @@ class AuthorizedKeysTest(unittest.TestCase):
         self.assertIsInstance(line, str)
 
     def test_parse_options(self):
-        self.assertEqual({'key': 'value'}, authorizedkeys._parse_options('key="value"'))
-        self.assertEqual({'option': False}, authorizedkeys._parse_options('option'))
+        self.assertEqual({'key': 'value'}, authorizedkeys.parse_options('key="value"'))
+        self.assertEqual({'option': False}, authorizedkeys.parse_options('option'))
         self.assertEqual(
             {'option1': False, 'key': 'value', 'option2': False},
-            authorizedkeys._parse_options('option1,key="value",option2'),
+            authorizedkeys.parse_options('option1,key="value",option2'),
         )
 
-    def test_read(self):
-        filename = importlib.resources.files(__package__) / 'test_authorized_keys'
-        keys = list(authorizedkeys.read(filename))
-        self.assertEqual(5, len(list(keys)))
+    def test_parse_options_with_escaped_quotes(self):
+        # sshd(8) uses backslash to escape double quotes within quoted values.
+        self.assertEqual(
+            {'command': 'echo "hi" & echo bye'},
+            authorizedkeys.parse_options(r'command="echo \"hi\" & echo bye"'),
+        )
+        # Any other backslash is kept as is.
+        self.assertEqual({'command': 'a\\b'}, authorizedkeys.parse_options(r'command="a\b"'))
 
-        # Check first key
-        self.assertEqual('ssh-rsa', keys[0].keytype)
-        self.assertTrue(keys[0].key.startswith('AAAAB3NzaC1yc2EAAAADAQABAAABAQDFqrQ'))
-        self.assertEqual('root@thymara', keys[0].comment)
+    def test_parse_options_with_missing_end_quote(self):
+        # Malformed options are ignored.
+        self.assertFalse(authorizedkeys.parse_options('command="unterminated'))
 
-        # Check second key
-        self.assertEqual('ssh-rsa', keys[1].keytype)
-        self.assertTrue(keys[1].key.startswith('AAAAB3NzaC1yc2EAAAADAQABAAABAQDf'))
-        self.assertEqual('root@mercor', keys[1].comment)
-        self.assertEqual({'command': 'mycommand arg'}, keys[1].options)
-
-        # Check thrid key
-        self.assertEqual('ssh-rsa', keys[2].keytype)
-        self.assertTrue(keys[2].key.startswith('AAAAB3NzaC1yc2EAAAADAQABAAUGK'))
-        self.assertEqual('root@kalo', keys[2].comment)
-        self.assertEqual({'no-user-rc': False}, keys[2].options)
-
-        # Check fourth key
-        self.assertEqual('ssh-rsa', keys[3].keytype)
-        self.assertEqual('AAAAB3NzaC1yc2EAAAADAQSTlX', keys[3].key)
-        self.assertEqual('root@ranculos', keys[3].comment)
-        self.assertEqual({'command': 'mycommand arg'}, keys[3].options)
-
-        # Check fifth key
-        self.assertEqual('ssh-rsa', keys[4].keytype)
-        self.assertEqual('AAAAB3NzaC1yc2EAAAADAQABAAUGK', keys[4].key)
-        self.assertEqual('', keys[4].comment)
-        self.assertEqual({'tunnel': 'n', 'no-X11-forwarding': False}, keys[4].options)
-
-    def test_remove(self):
-        # Copy file
-        tempfilename = tempfile.mktemp()
-        filename = importlib.resources.files(__package__) / 'test_authorized_keys'
-        shutil.copyfile(filename, tempfilename)
-
-        try:
-            # Remove key from file
-            authorizedkeys.remove(tempfilename, '7b:25:d6:13:a2:c2:ae:c3:cd:5e:c6:b4:e9:78:9b:00')
-
-            # Read the file again.
-            keys = list(authorizedkeys.read(tempfilename))
-            self.assertEqual(4, len(keys))
-
-            # Check data
-            self.assertEqual('root@mercor', keys[0].comment)
-            self.assertEqual('root@kalo', keys[1].comment)
-        finally:
-            os.remove(tempfilename)
+    def test_getvalue_escape_quotes(self):
+        options = {'command': 'echo "hi" & echo bye'}
+        key = authorizedkeys.AuthorizedKey(options=options, keytype='ssh-rsa', key='AAAAA', comment='bobo@computer')
+        line = key.getvalue()
+        self.assertEqual('command="echo \\"hi\\" & echo bye" ssh-rsa AAAAA bobo@computer', line)
+        # The generated line is parsed back to the original value.
+        self.assertEqual(options, authorizedkeys.AuthorizedKey(line).options)
 
 
 if __name__ == "__main__":

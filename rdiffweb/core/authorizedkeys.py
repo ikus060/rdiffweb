@@ -19,7 +19,6 @@ import binascii
 import hashlib
 import logging
 import re
-import tempfile
 from collections import OrderedDict, namedtuple
 from io import open
 
@@ -31,8 +30,7 @@ PATTERN_LINE = re.compile(
 )
 # Patterns for options parsing.
 PATTERN_OPTION1 = re.compile(r'^[ \t]*,[ \t]*')
-PATTERN_OPTION2 = re.compile(r'^([-a-z0-9A-Z_]+)=\"(.*?[^\"])\"')
-PATTERN_OPTION3 = re.compile(r'^([-a-z0-9A-Z_]+)')
+PATTERN_OPTION_NAME = re.compile(r'^[-a-zA-Z0-9_]+')
 # Patterns to split string
 PATTERN_SPACES = re.compile(r'\s+')
 
@@ -64,7 +62,7 @@ class AuthorizedKey(namedtuple('AuthorizedKey', 'options keytype key comment')):
 
         # Parse the options as dict
         if isinstance(options, str):
-            options = _parse_options(options)
+            options = parse_options(options)
 
         return tuple.__new__(cls, (options, keytype, key, comment))
 
@@ -86,7 +84,7 @@ class AuthorizedKey(namedtuple('AuthorizedKey', 'options keytype key comment')):
                 buf += key
                 if isinstance(value, str):
                     buf += '="'
-                    buf += value
+                    buf += _escape_option_value(value)
                     buf += '"'
             buf += ' '
         buf += self.keytype
@@ -146,22 +144,6 @@ def check_publickey(data):
     raise ValueError('invalid public key')
 
 
-def exists(fn, key):
-    """
-    Check if the given key already exists in the file.
-    Return True if the `key` exists in the file. Otherwise return False --
-    when the file can't be read this method won't raise an exception.
-    """
-    try:
-        keys = read(fn)
-    except IOError:
-        return False
-    for k in keys:
-        if k.keytype == key.keytype and k.key == key.key:
-            return True
-    return False
-
-
 def _parse_line(line):
     """
     Return None if the line is not a valid ssh key.
@@ -179,114 +161,67 @@ def _parse_line(line):
     return (m.group(1), m.group(2), m.group(3), m.group(4))
 
 
-def _parse_options(value):
+def _escape_option_value(value):
     """
-    Parse the options part using regex. Return a dict().
+    Escape a value used within a double-quoted option.
+
+    Follow sshd(8) behavior: within a double-quoted option value, `\"`
+    represent a double quote and any other backslash is kept as is. So only
+    double quotes need to be escaped.
+    """
+    return value.replace('"', '\\"')
+
+
+def parse_options(value):
+    """
+    Parse the options part of an authorized_keys line. Return a dict().
+
+    The implementation follows sshd(8) behavior: options are comma-separated;
+    an option is either a flag or a `key="value"` pair. Within a quoted value,
+    `\"` represent a double quote and any other backslash is kept verbatim.
+    The value ends at the first unescaped double quote.
     """
     if not value:
         return None
     i = 0
     options = OrderedDict()
-    while len(value[i:]) > 0:
+    while i < len(value):
         # Check if the string match a comma.
         m = PATTERN_OPTION1.match(value[i:])
         if m:
             i += len(m.group(0))
             continue
 
-        # Try to match a key=value or an option.
-        m = PATTERN_OPTION2.match(value[i:]) or PATTERN_OPTION3.match(value[i:])
+        # Match the option name.
+        m = PATTERN_OPTION_NAME.match(value[i:])
         if not m:
             _logger.warning("invalid options: %s", value[i:])
             break
-        i += len(m.group(0))
-        if m.lastindex == 2:
-            options[m.group(1)] = m.group(2)
-        else:
-            options[m.group(1)] = False
+        name = m.group(0)
+        i += len(name)
+
+        # Flag option without value.
+        if i >= len(value) or value[i] != '=':
+            options[name] = False
+            continue
+        i += 1
+
+        # A value option must be double quoted. Parse it like sshd(8) does.
+        if i >= len(value) or value[i] != '"':
+            _logger.warning("invalid options: %s", value[i - 1 :])
+            break
+        i += 1
+        chars = []
+        while i < len(value) and value[i] != '"':
+            if value[i] == '\\' and i + 1 < len(value) and value[i + 1] == '"':
+                # `\"` represent a double quote.
+                i += 1
+            chars.append(value[i])
+            i += 1
+        if i >= len(value):
+            _logger.warning("invalid options (missing end quote): %s", value)
+            break
+        i += 1  # Skip the closing quote.
+        options[name] = ''.join(chars)
 
     return options
-
-
-def read(fn):
-    """
-    Read an authorized_keys file.
-    The `fn` must define a filename path or a file obj.
-    Return a named tuple to represent each line of the file.
-    Parse the line as follow:
-
-        options, keytype, base64-encoded key, comment
-
-    See https://github.com/grawity/code/blob/master/lib/python/nullroute/authorized_keys.py
-    See http://www.openbsd.org/cgi-bin/man.cgi/OpenBSD-current/man8/sshd.8?query=sshd
-    """
-    # Support file handler and filename.
-    if hasattr(fn, 'read'):
-        fh = fn
-        close_fh = False
-    else:
-        fh = open(fn, mode='r', encoding='utf-8')
-        close_fh = True
-    try:
-        # Read file line by line.
-        for line in fh:
-            key = AuthorizedKey(line)
-            if key:
-                yield key
-
-    finally:
-        # Need to close the file if we open it.
-        if close_fh:
-            fh.close()
-
-
-def remove(fn, fingerprint):
-    """
-    Remove a key from the authorised_key.
-
-    The `fingerprint` represent the finger print of the ssh key to be removed.
-
-    Throw a ValueError if the given finger print can't be found.
-    """
-    assert fingerprint
-    fingerprint = str(fingerprint)
-
-    encoding = 'utf-8'
-    if hasattr(fn, 'read'):
-        fh = fn
-        close_fh = False
-    else:
-        fh = open(fn, mode='r+', encoding=encoding)
-        close_fh = True
-    removed = False
-    try:
-        # Copy content to a temp file while removing the line.
-        temp = tempfile.TemporaryFile(mode='w+b')
-        for line in fh:
-            try:
-                key = AuthorizedKey(line)
-                # If the key matches our fingerprint, to not copy the line.
-                if key and key.fingerprint == fingerprint:
-                    removed = True
-                else:
-                    temp.write(line.encode(encoding))
-            except Exception:
-                # Not a valid key, so just copy the line.
-                temp.write(line.encode(encoding))
-
-        if not removed:
-            raise ValueError(fingerprint + ' not found')
-
-        # Copy the temp file into the original
-        temp.seek(0)
-        fh.seek(0)
-        fh.truncate()
-
-        # Read the temp file line by line and write it back to the original file.
-        for line in temp:
-            fh.write(line.decode('utf-8'))
-
-    finally:
-        temp.close()
-        if close_fh:
-            fh.close()

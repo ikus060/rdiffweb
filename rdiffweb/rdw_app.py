@@ -47,9 +47,6 @@ from cherrypy_foundation.url import url_for
 import rdiffweb
 import rdiffweb.controller.filter_authorization
 import rdiffweb.core.diskusage
-from rdiffweb.core.model.provider import load_providers
-
-load_providers()
 import rdiffweb.core.notification
 import rdiffweb.core.provider_runner
 import rdiffweb.core.quota

@@ -15,17 +15,21 @@ if os.name == "nt":
 
 import grp
 import pwd
+import shlex
+import stat
 import unittest
 from base64 import b64encode
 from importlib.resources import files
 from io import open
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import cherrypy
 import minarca_server
 import minarca_server.tests
 import responses
+from sqlalchemy import text
 
+from rdiffweb.core.authorizedkeys import AuthorizedKey
 from rdiffweb.core.model import SshKey, UserObject
 
 
@@ -305,8 +309,90 @@ class MinarcaPluginTestWithOwnerAndGroup(minarca_server.tests.AbstractMinarcaTes
             data = f.read()
         self.assertEqual(data, expected)
 
-    def test_update_authorized_keys(self):
+    def test_get_authorized_key_options_with_hostile_username(self):
+        """
+        The username and user_root are interpolated within the `command=`
+        option of the authorized_keys file. A hostile value must not be able
+        to escape the `export` statement nor to define a different SSH forced
+        command.
+        """
+        username = 'x",command="/bin/sh -c id>/tmp/pwned'
+        user_root = "/backups/te'st"
+        options = cherrypy.minarca._get_authorized_key_options(username, user_root)
+
+        # Serialize the options and parse them back like sshd does.
+        authorizedkey = AuthorizedKey(options=options, keytype='ssh-rsa', key='AAAAA', comment='comment')
+        line = authorizedkey.getvalue()
+        parsed = AuthorizedKey(line)
+
+        # Then a single line is generated with a single `command` option
+        # forcing minarca-shell; the export statement restore the exact
+        # username and user_root.
+        self.assertEqual(1, len(line.splitlines()))
+        self.assertEqual(options, parsed.options)
+        export_stmt, _, shell = parsed.options['command'].partition(';')
+        self.assertEqual('/opt/minarca-server/minarca-shell', shell)
+        self.assertEqual(
+            ['export', 'MINARCA_USERNAME=' + username, 'MINARCA_USER_ROOT=' + user_root],
+            shlex.split(export_stmt),
+        )
+
+    def test_add_key_with_hostile_username(self):
+        """
+        A username provisioned by an external directory (LDAP/OAuth) may
+        contain newlines or SSH option characters. Simulate a database
+        created before username validation existed. Such a user must be
+        skipped to keep the authorized_keys file valid.
+        """
+        if UserObject.session.bind.dialect.name != 'sqlite':
+            self.skipTest('requires sqlite to simulate a legacy database')
+        key = self._read_ssh_key('test_publickey_ssh_rsa.pub')
+
+        # Given a user with an SSH key.
+        userobj = UserObject.add_user('testuser')
+        userobj.commit()
+        userobj.add_authorizedkey(key)
+        userobj.commit()
+
+        # When the username is replaced in database by a hostile one.
+        conn = UserObject.session.connection()
+        conn.execute(text('PRAGMA ignore_check_constraints = ON'))
+        conn.execute(
+            text('UPDATE users SET Username = :username WHERE UserID = :userid'),
+            {'username': 'evil\nssh-rsa AAAAB3NzaC1yc2EAAAA evilmachine', 'userid': userobj.id},
+        )
+
+        # Then updating the authorized_keys file skips that key instead of
+        # generating a line with injected options or an extra unrestricted
+        # SSH key.
         cherrypy.minarca._update_authorized_keys()
+        self.assertAuthorizedKeys('')
+        # Discard the uncommitted change made to the database.
+        UserObject.session.rollback()
+
+    def test_update_authorized_keys(self):
+        with patch('minarca_server.plugins.minarca.os.replace', wraps=os.replace) as replace:
+            cherrypy.minarca._update_authorized_keys()
+
+        target = os.path.join(self.base_dir, '.ssh', 'authorized_keys')
+        replace.assert_called_once()
+        temp_filename, target_filename = replace.call_args.args
+        self.assertEqual(target, target_filename)
+        self.assertEqual(os.path.dirname(target), os.path.dirname(temp_filename))
+        self.assertEqual(stat.S_IRUSR | stat.S_IWUSR, os.stat(target).st_mode & 0o777)
+
+    def test_update_authorized_keys_failure_preserves_existing_file(self):
+        target = os.path.join(self.base_dir, '.ssh', 'authorized_keys')
+        with open(target, 'w', encoding='utf-8') as f:
+            f.write('existing authorized key data\n')
+
+        with patch('minarca_server.plugins.minarca.os.replace', side_effect=OSError('rename failed')):
+            with self.assertRaisesRegex(OSError, 'rename failed'):
+                cherrypy.minarca._update_authorized_keys()
+
+        with open(target, 'r', encoding='utf-8') as f:
+            self.assertEqual('existing authorized key data\n', f.read())
+        self.assertEqual(['authorized_keys'], os.listdir(os.path.dirname(target)))
 
     def test_add_key(self):
         # Given all the keys are drop
@@ -324,7 +410,7 @@ class MinarcaPluginTestWithOwnerAndGroup(minarca_server.tests.AbstractMinarcaTes
 
         # Validate
         self.assertAuthorizedKeys(
-            f'''command="export MINARCA_USERNAME='testuser' MINARCA_USER_ROOT='{userobj.user_root}';/opt/minarca-server/minarca-shell",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz ikus060@ikus060-t530\n'''
+            f'''no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty,command="export MINARCA_USERNAME=testuser MINARCA_USER_ROOT={userobj.user_root};/opt/minarca-server/minarca-shell" ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz ikus060@ikus060-t530\n'''
         )
 
         # Update user's home
@@ -334,7 +420,7 @@ class MinarcaPluginTestWithOwnerAndGroup(minarca_server.tests.AbstractMinarcaTes
 
         # Validate
         self.assertAuthorizedKeys(
-            f'''command="export MINARCA_USERNAME='testuser' MINARCA_USER_ROOT='{user_root}';/opt/minarca-server/minarca-shell",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz ikus060@ikus060-t530\n'''
+            f'''no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty,command="export MINARCA_USERNAME=testuser MINARCA_USER_ROOT={user_root};/opt/minarca-server/minarca-shell" ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz ikus060@ikus060-t530\n'''
         )
 
         # Deleting the user should delete it's keys
@@ -356,7 +442,7 @@ class MinarcaPluginTestWithOwnerAndGroup(minarca_server.tests.AbstractMinarcaTes
 
         # Then the new line get replace by space
         self.assertAuthorizedKeys(
-            '''command="export MINARCA_USERNAME='testuser' MINARCA_USER_ROOT='%s';/opt/minarca-server/minarca-shell",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz comment rogue data\n'''
+            '''no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty,command="export MINARCA_USERNAME=testuser MINARCA_USER_ROOT=%s;/opt/minarca-server/minarca-shell" ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz comment rogue data\n'''
             % userobj.user_root
         )
 
@@ -366,7 +452,7 @@ class MinarcaPluginTestWithOwnerAndGroup(minarca_server.tests.AbstractMinarcaTes
         userobj.add_authorizedkey(self._read_ssh_key('test_publickey_ssh_rsa.pub'))
         userobj.commit()
         self.assertAuthorizedKeys(
-            f'''command="export MINARCA_USERNAME='testuser' MINARCA_USER_ROOT='{userobj.user_root}';/opt/minarca-server/minarca-shell",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz ikus060@ikus060-t530\n'''
+            f'''no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty,command="export MINARCA_USERNAME=testuser MINARCA_USER_ROOT={userobj.user_root};/opt/minarca-server/minarca-shell" ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDYeMPTCnRLFaLeSzsn++RD5jwuuez65GXrt9g7RYUqJka66cn7zHUhjDWx15fyEM3ikHGbmmWEP2csq11YCtvaTaz2GAnwcFNdt2NF0KGHMbE56Xq0eCkj1FCait/UyRBqkaFItYAoBdj4War9Xt+S5sV8qc5/TqTeku4Kg6ZBJRFCDHy6nR8Xf+tXiBrlfCnXvxamDI5kFP0B+npuBv+M4TjKFvwn5W8zYPPTEznilWnGvJFS71XwsOD/yHBGQb/Jz87aazNAeCznZRAJxfecJhgeChGZcGnXRAAdEeMbRyilYWaNquIpwrbNFElFlVf41EoDBk6woB8TeG0XFfz ikus060@ikus060-t530\n'''
         )
         # When the user get disabled
         userobj.status = UserObject.STATUS_DISABLED
