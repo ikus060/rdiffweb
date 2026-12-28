@@ -4,8 +4,10 @@
 
 import logging
 import os
+import re
+import shlex
 import stat
-from io import StringIO, open
+import tempfile
 
 import cherrypy
 import requests
@@ -216,6 +218,25 @@ class MinarcaPlugin(SimplePlugin):
             except Exception:
                 logger.warning('fail to create user [%s] root dir [%s]', userobj.username, user_root)
 
+    def _get_authorized_key_options(self, username, user_root):
+        """
+        Build the SSH options to be applied to a user's key.
+
+        The `command` option forces the execution of `minarca-shell`. Both
+        `username` and `user_root` are quoted using `shlex.quote` to avoid a
+        crafted value to escape the `export` statement and to execute
+        arbitrary command. Then `AuthorizedKey` escapes the resulting value
+        to avoid injecting SSH options into the authorized_keys file.
+        """
+        command = "export MINARCA_USERNAME={} MINARCA_USER_ROOT={};{}".format(
+            shlex.quote(username), shlex.quote(user_root or ''), self.shell
+        )
+        # Restrict the key. `command` is defined last to be sure it cannot be
+        # overridden by an option of `auth_options`.
+        options = dict(authorizedkeys.parse_options(self.auth_options) or {})
+        options['command'] = command
+        return options
+
     def _update_authorized_keys(self):
         """
         Used to update the authorized_keys of minarca user.
@@ -229,39 +250,59 @@ class MinarcaPlugin(SimplePlugin):
 
         os.chown(ssh_dir, self.user_dir_owner_id, self.user_dir_group_id)
 
-        # Create the authorized_keys file
+        # Get list of keys and write them to a replacement file in the same
+        # directory. os.replace() then swaps it in atomically.
         filename = os.path.join(ssh_dir, 'authorized_keys')
-        if not os.path.exists(filename):
-            logger.info("creating authorized_keys [%s]", filename)
-            with open(filename, 'w+'):
-                os.utime(filename, None)
-                # change file permissions
-                os.chmod(filename, stat.S_IRUSR | stat.S_IWUSR)
-                val = os.stat(ssh_dir)
-                # Also try to change owner
-                os.chown(filename, val.st_uid, val.st_gid)
+        fd, temp_filename = tempfile.mkstemp(prefix='.authorized_keys.', dir=ssh_dir)
+        try:
+            os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
+            ssh_dir_stat = os.stat(ssh_dir)
+            os.fchown(fd, ssh_dir_stat.st_uid, ssh_dir_stat.st_gid)
+            new_data = os.fdopen(fd, 'w', encoding='utf-8')
+            fd = None  # fdopen now owns the descriptor.
+            with new_data:
+                keys = (
+                    SshKey.query.with_entities(SshKey, UserObject.username, UserObject.user_root)
+                    .join(SshKey.user)
+                    .filter(UserObject.status != UserObject.STATUS_DISABLED)
+                    .filter(UserObject.status != UserObject.STATUS_DELETING)
+                    .all()
+                )
+                for key, username, user_root in keys:
+                    # Refuse to generate a line for a user with an invalid username.
+                    # The username is embedded within the `command=` option of the
+                    # authorized_keys file; an invalid one could be used to inject
+                    # SSH options or extra lines and bypass the forced command.
+                    if not username or not re.fullmatch(UserObject.PATTERN_USERNAME, username):
+                        logger.warning(
+                            "skipping ssh key [%s]: user [%s] has an invalid username", key.fingerprint, username
+                        )
+                        continue
+                    # Add option to the key
+                    options = self._get_authorized_key_options(username, user_root)
+                    authorizedkey = AuthorizedKey(
+                        options=options, keytype=key.keytype, key=key.key, comment=key.comment
+                    )
 
-        # Get list of keys
-        new_data = StringIO()
-        keys = (
-            SshKey.query.with_entities(SshKey, UserObject.username, UserObject.user_root)
-            .join(SshKey.user)
-            .filter(UserObject.status != UserObject.STATUS_DISABLED)
-            .filter(UserObject.status != UserObject.STATUS_DELETING)
-            .all()
-        )
-        for key, username, user_root in keys:
-            # Add option to the key
-            options = f"""command="export MINARCA_USERNAME='{username}' MINARCA_USER_ROOT='{user_root}';{self.shell}",{self.auth_options}"""
-            authorizedkey = AuthorizedKey(options=options, keytype=key.keytype, key=key.key, comment=key.comment)
+                    # Write the new key directly to the temporary file.
+                    authorizedkeys.add(new_data, authorizedkey)
+                new_data.flush()
+                os.fsync(new_data.fileno())
 
-            # Write the new key
-            authorizedkeys.add(new_data, authorizedkey)
-
-        # Write the new file
-        logger.info("updating authorized_keys file [%s]", filename)
-        with open(filename, 'w', encoding='utf-8') as f:
-            f.write(new_data.getvalue())
+            # Atomically replace the old file only after the new one is ready.
+            logger.info("updating authorized_keys file [%s]", filename)
+            os.replace(temp_filename, filename)
+        except Exception:
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            try:
+                os.unlink(temp_filename)
+            except FileNotFoundError:
+                pass
+            raise
 
     def _get_disk_usage(self, userobj):
         """

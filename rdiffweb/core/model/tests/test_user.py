@@ -15,7 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import importlib.resources
 import os
-from io import StringIO, open
+from io import open
 from unittest.mock import ANY, MagicMock
 
 import cherrypy
@@ -466,9 +466,12 @@ class UserObjectTest(rdiffweb.test.WebCase):
         # Update user with ssh keys.
         data = self._read_authorized_keys()
         userobj = UserObject.get_user(self.USERNAME)
-        for k in authorizedkeys.read(StringIO(data)):
+        for line in data.splitlines():
+            key = authorizedkeys.AuthorizedKey(line)
+            if not key:
+                continue
             try:
-                userobj.add_authorizedkey(k.getvalue())
+                userobj.add_authorizedkey(key.getvalue())
             except ValueError:
                 # Some ssh key in the testing file are not valid.
                 pass
