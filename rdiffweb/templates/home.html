@@ -1,8 +1,11 @@
 {% extends 'layout.html' %}
 {% set breadcrumbs = breadcrumb_page(self) %}
+{# Hide the sidebar repository list on the home page only.
+   The sidebar defaults to showing the list (see sidebar.html). #}
+{% set show_repo_list = False %}
 {% block content %}
   {# Page header #}
-  <div class="d-flex align-items-center justify-content-between mb-4">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
     <div>
       {% if currentuser == userobj %}
         <h2 class="fw-bold mb-0">{% trans %}My Repositories{% endtrans %}</h2>
@@ -12,102 +15,81 @@
         <p class="text-muted small mb-0">{% trans %}Overview of all the protected repositories{% endtrans %}</p>
       {% endif %}
     </div>
-    <div class="text-end">
-      <form method="post"
-            action="{{ url_for('home', userobj.username, 'refresh') }}">
-        <button class="btn btn-outline-secondary btn-sm btn-refresh"
-                id="rdw-btn-refresh"
-                type="submit">
-          <RdwIcon value="bi-arrow-clockwise me-1" />
-          {% trans %}Refresh repositories{% endtrans %}
+    <div class="d-flex align-items-center gap-2">
+      <button id="rdw-btn-add-repo"
+              type="button"
+              class="btn btn-secondary text-nowrap"
+              data-bs-toggle="modal"
+              data-bs-target="#rdw-add-repo-modal">
+        <RdwIcon value="bi-plus me-1" />
+        {%- trans %}Add cloud backup{% endtrans %}
+      </button>
+      {# More menu #}
+      <div class="dropdown">
+        <button class="btn btn-outline-secondary"
+                type="button"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                aria-label="{% trans %}More{% endtrans %}">
+          <RdwIcon value="bi-three-dots-vertical" />
         </button>
-      </form>
-      <div class="text-muted mt-1" style="font-size:.72rem;">
-        <RdwIcon value="bi-info-circle me-1" />
-        {% trans %}Sync repository list from disk{% endtrans %}
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li>
+            <form method="post"
+                  action="{{ url_for('home', userobj.username, 'refresh') }}">
+              <button id="rdw-btn-refresh" class="dropdown-item btn-refresh" type="submit">
+                <RdwIcon value="bi-arrow-clockwise me-1" />
+                {%- trans %}Refresh repositories{% endtrans %}
+              </button>
+            </form>
+          </li>
+        </ul>
       </div>
     </div>
   </div>
-  {# KPI Cards #}
-  {# Determine overall status #}
-  {% if total_broken > 0 %}
-    {% set overall_label = _('Degraded') %}
-    {% set overall_color = "danger" %}
-    {% set overall_icon = "bi-exclamation-triangle" %}
-    {% set overall_subtitle = _('%(count)s broken', count=total_broken) %}
-  {% elif total_interrupted > 0 %}
-    {% set overall_label = _('Interrupted') %}
-    {% set overall_color = "warning" %}
-    {% set overall_icon = "bi-slash-circle" %}
-    {% set overall_subtitle = _('%(count)s interrupted', count=total_interrupted) %}
-  {% elif total_overdue > 0 %}
-    {% set overall_label = _('Overdue') %}
-    {% set overall_color = "warning" %}
-    {% set overall_icon = "bi-slash-circle" %}
-    {% set overall_subtitle = _('%(count)s overdue', count=total_overdue) %}
-  {% elif total_inactive > 0 %}
-    {% set overall_label = _('Inactive') %}
-    {% set overall_color = "warning" %}
-    {% set overall_icon = "bi-slash-circle" %}
-    {% set overall_subtitle = _('%(count)s inactive', count=total_inactive) %}
-  {% elif total_incomplete > 0 %}
-    {% set overall_label = _('Incomplete') %}
-    {% set overall_color = "warning" %}
-    {% set overall_icon = "bi-exclamation-triangle" %}
-    {% set overall_subtitle = _('%(count)s incomplete', count=total_incomplete) %}
-  {% elif total_in_progress > 0 %}
-    {% set overall_label = _('In Progress') %}
-    {% set overall_color = "info" %}
-    {% set overall_icon = "bi-arrow-repeat" %}
-    {% set overall_subtitle = _('%(count)s in progress', count=total_in_progress) %}
-  {% else %}
-    {% set overall_label = _('Healthy') %}
-    {% set overall_color = "success" %}
-    {% set overall_icon = "bi-shield-check" %}
-    {% set overall_subtitle = _('%(count)s healthy', count=total_repo) %}
-  {% endif %}
-  <div class="row g-3 mb-4">
-    <!-- Overall Status -->
-    <div class="col-6 col-xxl-3">
-      <KpiCard :title="_('Overall Status')"
-               :value="overall_label"
-               :subtitle="overall_subtitle"
-               :color="overall_color"
-               :icon="overall_icon" />
-    </div>
-    <!-- Repositories -->
-    <div class="col-6 col-xxl-3">
-      <KpiCard :title="_('Repositories')"
-               :value="total_repo"
-               :subtitle="_('%(ok)s healthy · %(other)s needs attentions', ok=total_ok + total_in_progress, other=total_broken + total_interrupted + total_overdue + total_inactive + total_incomplete)"
-               color="secondary"
-               icon="bi-hdd-stack" />
-    </div>
-    <!-- Last Backup / In Progress -->
-    <div class="col-6 col-xxl-3">
-      {% if total_in_progress > 0 %}
-        <KpiCard :title="_('Backup(s) currently running')"
-                 :value="total_in_progress"
-                 :subtitle="_('In Progress')"
-                 color="info"
-                 icon="bi-arrow-repeat" />
-      {% else %}
-        <KpiCard :title="_('Last Backup')"
-                 :value="last_backup_date | lastupdated if last_backup_date else _('Never')"
-                 :subtitle="last_backup_repo if last_backup_repo else ''"
-                 :color="'success' if last_backup_date else 'secondary'"
-                 icon="bi-clock-history" />
+  {# Health banner: overdue repositories, errors and running backups. #}
+  {# Hidden when there is nothing to report. #}
+  {% if total_overdue > 0 or total_error_count > 0 or total_in_progress > 0 %}
+    {% set alert_text = "" %}
+    {% if total_overdue > 0 %}
+      {% set alert_text = ngettext('%(count)s repository is overdue.', '%(count)s repositories are overdue.', total_overdue, count=total_overdue) %}
+    {% endif %}
+    {% if total_error_count > 0 %}
+      {% set error_text = ngettext('%(count)s error across all repositories', '%(count)s errors across all repositories', total_error_count, count=total_error_count) %}
+      {% set alert_text = alert_text ~ (' ' if total_overdue > 0 else '') ~ error_text %}
+      {% if total_in_progress == 0 %}
+        {% set alert_text = alert_text ~ '.' %}
       {% endif %}
+    {% endif %}
+    {% if total_in_progress > 0 %}
+      {% set running_text = ngettext('%(count)s backup running.', '%(count)s backups running.', total_in_progress, count=total_in_progress) %}
+      {% set alert_text = alert_text ~ (' · ' if total_overdue > 0 or total_error_count > 0 else '') ~ running_text %}
+    {% endif %}
+    <div class="alert alert-warning d-flex align-items-center gap-3 mb-4"
+         role="alert">
+      <RdwIcon value="bi-exclamation-triangle-fill" class="fs-4 flex-shrink-0" />
+      <p class="mb-0 flex-grow-1">{{ alert_text }}</p>
     </div>
-    <!-- Errors -->
-    <div class="col-6 col-xxl-3">
-      <KpiCard :title="_('Errors')"
-               :value="total_error_count"
-               :subtitle="_('Across all repositories')"
-               :color="'danger' if total_error_count else 'success'"
-               icon="bi-bug" />
-    </div>
+  {% endif %}
+  {# Repositories cards #}
+  <div class="row g-3 mb-4">
+    {% for repo in repo_objs | sort(attribute='name') %}
+      <RepoCard :repo="repo" class="col-12 col-md-6 col-xl-4" />
+    {% endfor %}
   </div>
+  {% if repo_objs | length ==0 %}
+    <div class="card rounded-3 shadow-sm mb-4">
+      <RdwEmpty icon="bi-cloud-arrow-up"
+                :title="{{ _("No repositories yet") }}"
+                class="p-5">
+        <p>
+          {% trans %}You don't have any repositories configured.{% endtrans %}
+          <br>
+          {% trans %}Start by setting up your first backup.{% endtrans %}
+        </p>
+      </RdwEmpty>
+    </div>
+  {% endif %}
   {# Storage #}
   <div class="card rounded-3 shadow-sm mb-4 p-4">
     <StorageUsage :disk_usage="disk_usage" :disk_quota="disk_quota" :repo_objs="repo_objs" />
@@ -139,41 +121,6 @@
       <div class="d-flex align-items-center gap-1 mt-3 justify-content-end">
         <HeatmapLegend :palette="palette" />
       </div>
-    </div>
-  {% endif %}
-  {# Repositories card #}
-  <div class="d-flex align-items-center justify-content-between mb-4">
-    <h3 class="fw-bold mb-3">
-      <RdwIcon value="bi-archive" class="me-1" />
-      {%- trans %}Repositories{% endtrans %}
-    </h3>
-    <div class="text-end">
-      <button id="rdw-btn-add-repo"
-              type="button"
-              class="btn btn-primary mb-2"
-              data-bs-toggle="modal"
-              data-bs-target="#rdw-add-repo-modal">
-        <RdwIcon value="bi-plus me-1" />
-        {%- trans %}Backup a cloud service{% endtrans %}
-      </button>
-    </div>
-  </div>
-  <div class="row g-3 mb-4">
-    {% for repo in repo_objs | sort(attribute='name') %}
-      <RepoCard :repo="repo" class="col-12 col-xl-6 col-xxl-4" />
-    {% endfor %}
-  </div>
-  {% if repo_objs | length ==0 %}
-    <div class="card rounded-3 shadow-sm mb-4">
-      <RdwEmpty icon="bi-cloud-arrow-up"
-                :title="{{ _("No repositories yet") }}"
-                class="p-5">
-        <p>
-          {% trans %}You don't have any repositories configured.{% endtrans %}
-          <br>
-          {% trans %}Start by setting up your first backup.{% endtrans %}
-        </p>
-      </RdwEmpty>
     </div>
   {% endif %}
   {# Add new repo #}

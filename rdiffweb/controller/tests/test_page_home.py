@@ -137,10 +137,10 @@ class TestPagehome(rdiffweb.test.WebCase):
         # Then it is shown as incomplete and needing attention
         self.assertStatus(200)
         self.assertInBody('Incomplete')
-        self.assertInBody('1 needs attentions')
-        self.assertInBody('Connect the cloud service before starting a backup.')
-        self.assertInBody('id="rdw-btn-backup"')
-        self.assertInBody('disabled')
+        self.assertInBody('Cloud service settings incomplete.')
+        self.assertInBody('Finish setup')
+        # Then no backup button is shown until the cloud service is connected.
+        self.assertNotInBody('id="rdw-btn-backup"')
 
     def test_with_broken_tree(self):
         # Given a user with invalid repo

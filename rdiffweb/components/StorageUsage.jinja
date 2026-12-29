@@ -70,7 +70,7 @@
 {% if repo_objs %}
   <div class="row g-2">
     {% for repo in repo_objs | sort(attribute='total_size', reverse=True) %}
-      <div class="col-6 col-md-3 col-lg-2">
+      <div class="col-6 col-md-3">
         <span class="d-inline-block rounded-circle p-2 bg-{{ loop.cycle(*bg_colors) }}"></span>
         <span class="text-nowrap text-truncate" title="{{ repo.display_name }}">{{ repo.display_name }}</span>
         {% if repo.mirror_size or repo.increments_size %}
@@ -109,7 +109,7 @@
     {% set total_repo_size = repo_objs | map(attribute='total_size') | sum %}
     {% set other_size = disk_usage - total_repo_size %}
     {% if other_size > 0 %}
-      <div class="col-6 col-md-3 col-lg-2">
+      <div class="col-6 col-md-3">
         <span class="d-inline-block rounded-circle p-2 bg-secondary"></span>
         <span class="text-nowrap text-truncate" title="{{ _("Other") }}">{{ _("Other") }}</span>
         <span class="text-muted"

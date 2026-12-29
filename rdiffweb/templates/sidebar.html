@@ -1,4 +1,6 @@
 {# Sidebar #}
+{# The repository list may be hidden by a page; it is shown by default. #}
+{% set show_repo_list = show_repo_list | d(True) %}
 <nav id="rdw-navbar"
      class="navbar navbar-expand-lg p-3 pb-0 flex-column align-items-stretch sticky-top">
   <div class="d-flex align-items-center justify-content-between">
@@ -86,25 +88,14 @@
       </ul>
       <ul id="rdw-overflow-menu"
           class="nav navbar-nav flex-column mt-2 flex-nowrap">
-        {% set insights_pages = page_registry.get_insight_nav_pages() %}
         {% for page in page_registry.get_repo_nav_pages() %}
           <NavItem :label="page.label"
                    :href="url_for(page, repo)"
                    :icon="page.icon"
                    :active="page.id == active_page.id or page.id == active_page.active_page" />
-          {# Show graphs sub-menu #}
-          {% if page.id == 'insights' and active_page in insights_pages %}
-            <ul class="nav navbar-nav flex-column mt-2 ms-5">
-              {% for page in insights_pages %}
-                <NavItem :label="page.label"
-                         :href="url_for(page, repo)"
-                         :active="page.id == active_page.id or page.id == active_page.active_page" />
-              {% endfor %}
-            </ul>
-          {% endif %}
         {% endfor %}
       </ul>
-    {% elif active_user and active_user.repo_objs %}
+    {% elif show_repo_list and active_user and active_user.repo_objs %}
       {# Display expended repository list. #}
       <div class="navbar-text mt-2 fw-bold">
         {% if currentuser == active_user %}
