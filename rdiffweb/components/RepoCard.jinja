@@ -1,93 +1,137 @@
 {# def repo #}
+{% set mdash = '&mdash;' | safe %}
+{% set status = repo.status %}
+{% set state = status[0] %}
+{# Color matches RepoStatus: success / info / danger / warning. #}
+{% set color = {'ok': 'success', 'in_progress': 'info', 'broken': 'danger'}.get(state, 'warning') %}
+{# Initial backup: a backup is running but no restore point yet. #}
+{% set initial = state == 'in_progress' and not repo.backup_count %}
+{# Show the status explanation, except for healthy and overdue cards. #}
+{% set show_explanation = state in [repo.STATUS_INCOMPLETE, 'in_progress', 'broken', 'interrupted',  repo.STATUS_DELETING] %}
 <div {{ attrs.render() }}>
-  {% set mdash = '&mdash;' | safe %}
-  <div class="card repo-card shadow-sm p-4 h-100">
-    <div class="d-flex align-items-start justify-content-between mb-3">
-      <div class="d-flex align-items-center gap-2">
-        <div>
-          {# Display name #}
-          <h5 class="fw-bold mb-0">{{ repo.display_name }}</h5>
-          {# Description / Notes #}
-          <span class="text-muted small">{{ repo.notes or mdash }}</span>
-        </div>
+  <div class="card repo-card shadow-sm p-4 h-100 d-flex flex-column {{ 'border-' ~ color if state != 'ok' }}">
+    {# Header: title and one status badge. #}
+    <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+      <div class="overflow-hidden">
+        <h4 class="fw-normal mb-0 text-truncate">
+          <a href="{{ url_for('browse', repo) }}"
+             class="text-reset link-underline link-underline-opacity-0 link-underline-opacity-100-hover d-flex align-items-center gap-1">
+            <span class="text-truncate" title="{{ repo.display_name }}">{{ repo.display_name }}</span>
+            <RdwIcon value="bi-chevron-right" class="flex-shrink-0" />
+          </a>
+        </h4>
+        {% if repo.notes %}<p class="text-muted mb-0">{{ repo.notes }}</p>{% endif %}
       </div>
-      <RepoStatus :repo="repo" class="badge fs-6" />
+      <RepoStatus :repo="repo" class="badge fs-6 flex-shrink-0" />
     </div>
-    {# Alert message #}
-    {% if repo.status[0] != 'ok' %}<RepoStatus :repo="repo" class="alert py-2 px-3 small mb-3" />{% endif %}
-    <div class="row g-2 mb-3 text-center">
-      {# Last backup date #}
-      <div class="col-6">
-        <div class="bg-light rounded-3 p-2">
-          <div class="fw-bold text-truncate">
-            <RdwTime :value="repo.last_backup_date" />
+    {# State-specific message #}
+    {% if state ==  repo.STATUS_INCOMPLETE %}
+      <div class="flex-grow-1 d-flex flex-column align-items-center justify-content-center text-center py-3">
+        <RdwIcon value="bi-cloud-slash" class="display-5 text-warning mb-3" />
+        <p class="text-body-secondary mb-0">{{ status[1] }}</p>
+      </div>
+    {% else %}
+      {% if show_explanation %}
+        <p class="small mb-3 {{ 'text-danger-emphasis' if state == 'broken' else 'text-body-secondary' }}">{{ status[1] }}</p>
+      {% endif %}
+      {# Compact metadata rows. #}
+      <div class="d-flex flex-column gap-2 mb-3 text-body-secondary small">
+        <div class="d-flex align-items-center gap-2">
+          <RdwIcon value="bi-clock-history" class="flex-shrink-0" />
+          <span>
+            {% trans %}Last backup{% endtrans %}
+            <strong class="fw-normal text-body">
+              {% if repo.last_backup_date %}
+                <RdwTime :value="repo.last_backup_date" />
+              {% else %}
+                {% trans %}Never{% endtrans %}
+              {% endif %}
+            </strong>
+          </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <RdwIcon value="bi-layers" class="flex-shrink-0" />
+          <span>
+            <strong class="fw-normal text-body">{{ repo.backup_count or mdash }}</strong>
+            {% trans %}restore points{% endtrans %}
+          </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <RdwIcon value="bi-calendar-range" class="flex-shrink-0" />
+          <span>
+            {% trans %}Oldest:{% endtrans %}
+            <strong class="fw-normal text-body">
+              <RdwTime :value="repo.first_backup_date" />
+            </strong>
+          </span>
+        </div>
+        {% if repo.last_error_count %}
+          <div class="d-flex align-items-center gap-2">
+            <RdwIcon value="bi-exclamation-circle" class="text-danger flex-shrink-0" />
+            {% if repo.last_error_date %}
+              <a class="text-danger-emphasis"
+                 href="{{ url_for('logs', repo, date=repo.last_error_date) }}">
+                {{- _('%(count)s errors', count=repo.last_error_count) }}
+              </a>
+            {% else %}
+              <span class="text-danger-emphasis">{{ _('%(count)s errors', count=repo.last_error_count) }}</span>
+            {% endif %}
           </div>
-          <div class="text-muted" style="font-size:.72rem">{% trans %}Last backup{% endtrans %}</div>
-        </div>
+        {% endif %}
       </div>
-      {# Backup count #}
-      <div class="col-6">
-        <div class="bg-light rounded-3 p-2">
-          <div class="fw-bold text-truncate">{{ repo.backup_count or mdash }}</div>
-          <div class="text-muted" style="font-size:.72rem">{% trans %}Restore points{% endtrans %}</div>
-        </div>
-      </div>
-    </div>
-    <div class="d-flex align-items-center justify-content-between mb-3">
-      {# Oldest backup date #}
-      <span class="text-muted small">
-        <RdwIcon value="bi-calendar-range" class="me-1" />
-        {%- trans %}Oldest:{% endtrans %}
-        <strong>
-          <RdwTime :value="repo.first_backup_date" format="short" />
-        </strong>
-      </span>
-      {# Error count #}
-      <span class="text-muted small">
-        {% if repo.last_error_count is none %}
-          {{ mdash }}
-        {% elif repo.last_error_date %}
-          <a class="text-danger-emphasis fw-semibold"
-             href="{{ url_for('logs', repo, date=repo.last_error_date) }}">
-            <RdwIcon value="bi-exclamation-circle" class="me-1" />
-            {{- _('%(count)s errors', count=repo.last_error_count) }}
+    {% endif %}
+    {# Actions #}
+    {% if state != repo.STATUS_DELETING %}
+      <div class="d-flex gap-2 mt-auto">
+        {% if state == repo.STATUS_INCOMPLETE %}
+          <a href="{{ url_for('settings', repo) }}"
+             class="btn btn-warning flex-grow-1">
+            <RdwIcon value="bi-sliders" class="me-1" />
+            {%- trans %}Finish setup{% endtrans %}
           </a>
         {% else %}
-          <RdwIcon value="bi-check-circle" class="text-success" class="me-1" />
-          {{- _('%(count)s errors', count=repo.last_error_count) }}
+          <a href="{{ url_for('browse', repo) }}"
+             class="btn btn-outline-primary flex-grow-1">
+            <RdwIcon value="bi-folder2" class="me-1" />
+            {%- trans %}Browse Files{% endtrans %}
+          </a>
+          {% if repo.provider and state != 'in_progress' %}
+            {% set is_configured = repo.provider.is_credentials_configured %}
+            <form method="post"
+                  class="flex-grow-1"
+                  action="{{ url_for('backup', repo) }}"
+                  {% if not is_configured %}title="{% trans %}Connect the cloud service before starting a backup.{% endtrans %}" data-bs-toggle="tooltip"{% endif %}>
+              <button class="btn btn-primary w-100 btn-refresh"
+                      id="rdw-btn-backup"
+                      type="submit"
+                      {% if not is_configured %}disabled{% endif %}>
+                <RdwIcon value="bi-cloud-arrow-up" class="me-1" />
+                {%- trans %}Start backup{% endtrans %}
+              </button>
+            </form>
+          {% endif %}
+          {# More menu #}
+          <div class="dropdown">
+            <button class="btn btn-light h-100"
+                    type="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    aria-label="{% trans %}More{% endtrans %}">
+              <RdwIcon value="bi-three-dots-vertical" />
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              {% for page in page_registry.get_repo_nav_pages() %}
+                <li>
+                  <a class="dropdown-item" href="{{ url_for(page, repo) }}">
+                    {% if page.icon %}<RdwIcon :value="page.icon" class="me-1" />{% endif %}
+                    {{ page.label }}
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
         {% endif %}
-      </span>
-    </div>
-    <div class="d-flex gap-2 mt-auto">
-      <a href="{{ url_for('browse', repo) }}"
-         class="btn btn-sm btn-outline-primary flex-grow-1">
-        <RdwIcon value="bi-folder2" class="me-1" />
-        {%- trans %}Browse Files{% endtrans %}
-      </a>
-      <a href="{{ url_for('graphs', repo) }}"
-         class="btn btn-sm btn-outline-secondary">
-        <RdwIcon value="bi-lightbulb" class="me-1" />
-        {%- trans %}Insights{% endtrans %}
-      </a>
-      <a href="{{ url_for('settings', repo) }}"
-         class="btn btn-sm btn-outline-secondary">
-        <RdwIcon value="bi-sliders" class="me-1" />
-        {%- trans %}Settings{% endtrans %}
-      </a>
-      {% if repo.provider %}
-        {% set is_configured = repo.provider.is_credentials_configured %}
-        <form method="post"
-              action="{{ url_for('backup', repo) }}"
-              {% if not is_configured %}title="{% trans %}Connect the cloud service before starting a backup.{% endtrans %}" data-bs-toggle="tooltip"{% endif %}>
-          <button class="btn btn-primary btn-sm btn-refresh"
-                  id="rdw-btn-backup"
-                  type="submit"
-                  {% if not is_configured %}disabled{% endif %}>
-            <RdwIcon value="bi-cloud-arrow-up" class="me-1" />
-            {%- trans %}Start backup{% endtrans %}
-          </button>
-        </form>
-      {% endif %}
-    </div>
+      </div>
+    {% endif %}
   </div>
 </div>
