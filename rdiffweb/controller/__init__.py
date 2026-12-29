@@ -52,16 +52,9 @@ class PageRegistry(dict):
         return super().get(page_id, default)
 
     def get_repo_nav_pages(self, in_menu=True):
-        repo_pages = ['browse', 'history', 'restore', 'insights', 'settings']
+        repo_pages = ['browse', 'history', 'restore', 'graphs', 'stats', 'logs', 'repo_activity', 'settings']
         return [
             page for page in self.values() if page.id in repo_pages and (in_menu is None or page.in_menu == in_menu)
-        ]
-
-    def get_insight_nav_pages(self, in_menu=True):
-        return [
-            page
-            for page in self.values()
-            if page.active_page == 'insights' and (in_menu is None or page.in_menu == in_menu)
         ]
 
     def get_admin_nav_pages(self, in_menu=True):
@@ -85,13 +78,12 @@ _pages = [
     Page('browse', _('Files'), 'browse', 'bi-folder'),
     Page('history', _('History'), 'history', None, False, 'browse'),
     Page('restore', _('Restore'), 'restore', None, False, 'browse'),
-    Page('insights', _('Insights'), 'graphs', 'bi-lightbulb'),
-    Page('settings', _('Settings'), 'settings', 'bi-sliders'),
     # Insights
-    Page('graphs', _('Statistics'), 'graphs', 'bi-bar-chart-line', True, 'insights'),
-    Page('stats', _('File Changes'), 'stats', 'bi-clock-history', True, 'insights'),
-    Page('logs', _('Engine Logs'), 'logs', 'bi-journal-text', True, 'insights'),
-    Page('repo_activity', _('Audit logs'), 'activity', None, True, 'insights'),
+    Page('graphs', _('Statistics'), 'graphs', 'bi-bar-chart-line'),
+    Page('stats', _('File Changes'), 'stats', 'bi-clock-history'),
+    Page('logs', _('Engine Logs'), 'logs', 'bi-journal-text'),
+    Page('repo_activity', _('Audit logs'), 'activity', 'bi-clipboard-data'),
+    Page('settings', _('Settings'), 'settings', 'bi-sliders'),
     # Admin
     Page('admin', _('Administration'), None, None, False),
     Page('admin_users', _('Users'), 'admin/users', 'bi-people-fill'),
